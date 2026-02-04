@@ -1,28 +1,16 @@
-# --- Core API ---
-fastapi==0.109.2          # Stable, fully supports Pydantic v2
-uvicorn[standard]==0.27.1 # The ASGI server
-pydantic==2.6.1           # The validation engine (V2 is faster)
-python-multipart==0.0.9   # Required for file uploads
-
-# --- Database ---
-sqlalchemy==2.0.27        # Use the new 2.0 syntax (don't learn the old 1.4 way)
-alembic==1.13.1           # Migration tool
-psycopg2-binary==2.9.9    # Postgres driver
-
-# --- Security ---
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+pydantic==2.6.1
+python-multipart==0.0.9
+sqlalchemy==2.0.27
+alembic==1.13.1
+psycopg2-binary==2.9.9
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
-
-# --- AI & Vector DB (STRICT LOCKING REQUIRED) ---
-langchain==0.1.9          # The stable 0.1.x release (avoids 0.0.x chaos)
+langchain==0.1.9
 langchain-community==0.0.24
-langchain-google-genai==0.0.9  # For Gemini 1.5 Flash
-chromadb==0.4.22          # The vector database
-
-# --- Audio Processing ---
-# Note: Since you have an RTX 5060, you want CUDA support.
-# If running locally without Docker, specific torch commands are needed.
-# For generic requirements.txt:
-faster-whisper==0.10.0    # Optimized speech-to-text
-edge-tts==6.1.10          # Text-to-speech
-ffmpeg-python==0.2.0      # Wrapper for video processing
+langchain-google-genai==0.0.9
+chromadb==0.4.22
+faster-whisper==0.10.0
+edge-tts==6.1.10
+ffmpeg-python==0.2.0
