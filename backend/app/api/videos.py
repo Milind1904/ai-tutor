@@ -1,12 +1,13 @@
 import os
 import shutil
 import uuid
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status, Request
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status, Request, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session as DBSession
 from app.database.base import get_db
 from app.database import models
 from app.api.deps import get_current_user
+from app.services.ai_tasks import process_video_for_ai
 
 router = APIRouter()
 
@@ -16,10 +17,14 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/upload")
 async def upload_video(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     current_user: models.User = Depends(get_current_user),
     db: DBSession = Depends(get_db)
 ):
+    """
+    Securely uploads a video, ensures the user is an admin, and triggers AI ingestion.
+    """
     # 1. Security Check: Only admins can upload content
     if current_user.role.value != "admin":
         raise HTTPException(
@@ -49,12 +54,17 @@ async def upload_video(
             detail=f"Could not save file: {str(e)}"
         )
 
-    # 5. Return success (In the future, we will link this to the Sessions table here)
+    # 5. Trigger the AI background task
+    background_tasks.add_task(process_video_for_ai, unique_filename, file_path)
+
+    # 6. Return success immediately while AI processes in the background
     return {
-        "message": "Video uploaded successfully",
+        "message": "Video uploaded successfully. AI is processing it in the background.",
         "filename": unique_filename,
         "saved_path": file_path
     }
+
+
 @router.get("/stream/{filename}")
 def stream_video(filename: str, request: Request):
     """
