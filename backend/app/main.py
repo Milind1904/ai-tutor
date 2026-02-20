@@ -3,6 +3,7 @@ from app.api import auth, videos
 from app.database.base import engine, Base
 from app.api import auth, videos, courses  
 from app.api import auth, videos, courses, sessions
+from app.api import auth, videos, courses, sessions, chat
 
 app = FastAPI(title="AI Tutor Backend")
 
@@ -24,6 +25,7 @@ app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 app.include_router(videos.router, prefix="/admin", tags=["Video Management"])
 app.include_router(courses.router, prefix="/courses", tags=["Course Management"]) 
 app.include_router(sessions.router, prefix="/sessions", tags=["Session Management"])
+app.include_router(chat.router, prefix="/ws/chat", tags=["Real-Time Chat"])
 
 @app.get("/")
 def read_root():

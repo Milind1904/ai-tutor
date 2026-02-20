@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>AI Tutor WebSocket Test</title>
+    </head>
+    <body>
+        <h2>Test the Real-Time Tunnel</h2>
+        <input type="text" id="messageText" placeholder="Type a message..." autocomplete="off"/>
+        <button onclick="sendMessage()">Send</button>
+        <ul id='messages'></ul>
+
+        <script>
+            var ws = new WebSocket("ws://127.0.0.1:8000/ws/chat/test-session-123");
+            
+            ws.onmessage = function(event) {
+                var messages = document.getElementById('messages');
+                var message = document.createElement('li');
+                message.style.color = "blue";
+                var content = document.createTextNode("Server Echo: " + event.data);
+                message.appendChild(content);
+                messages.appendChild(message);
+            };
+            
+            function sendMessage() {
+                var input = document.getElementById("messageText");
+                ws.send(input.value);
+                
+                var messages = document.getElementById('messages');
+                var message = document.createElement('li');
+                var content = document.createTextNode("You: " + input.value);
+                message.appendChild(content);
+                messages.appendChild(message);
+                
+                input.value = '';
+            }
+        </script>
+    </body>
+</html>
