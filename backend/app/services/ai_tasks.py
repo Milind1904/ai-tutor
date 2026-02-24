@@ -26,6 +26,12 @@ def process_video_for_ai(filename: str, file_path: str):
         
         # Step 3: Chunk and embed into Vector DB
         chunks = chunk_transcript(segments)
+        
+        # 🛡️ THE SAFETY CHECK: Did we actually get any text?
+        if not chunks:
+            print(f"⚠️ [AI PIPELINE] No speech detected in {filename}. Skipping DB insertion.")
+            return  # Exit the function cleanly!
+            
         store_embeddings(chunks, session_id)
         
         print(f"✅ [AI PIPELINE] Finished processing {filename}! Stored {len(chunks)} chunks.")
