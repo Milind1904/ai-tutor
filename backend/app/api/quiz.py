@@ -2,48 +2,49 @@ import os
 import json
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
-from typing import List, Dict
+from typing import List
 from groq import Groq
 import chromadb
+from sqlalchemy.orm import Session
+
+# Your exact database paths based on the grep commands!
+from app.database import models
+from app.database.base import get_db 
 
 router = APIRouter()
 
 # 1. Initialize Clients
-# Note: Adjust the ChromaDB path if your embedder saves it somewhere else (e.g., "./db/chroma")
 chroma_client = chromadb.PersistentClient(path="./chroma_data") 
 groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
 
 # 2. Data Models
+class AnsweredQuestion(BaseModel):
+    question: str
+    user_answer: str
+    correct_answer: str
+
 class QuizSubmission(BaseModel):
     session_id: str
-    answers: Dict[str, str]  # Example: {"Question 1": "User's Answer"}
+    user_id: int
+    answers: List[AnsweredQuestion]
 
 # ---------------------------------------------------------
 # 3. THE GENERATION API (RAG + LLM)
 # ---------------------------------------------------------
 @router.get("/generate/{session_id}")
 async def generate_quiz(session_id: str):
-    """
-    Retrieves the lecture transcript for a specific video session
-    and asks the AI to generate a multiple-choice quiz.
-    """
     try:
-        # A. Fetch transcript chunks from the Vector DB
         collection = chroma_client.get_collection(name="lecture_transcripts")
-        
-        # We filter by the session_id to only get text from THIS specific video
         results = collection.get(where={"session_id": session_id})
         
         if not results or not results['documents']:
             raise HTTPException(status_code=404, detail="No transcript found for this video.")
             
-        # Combine all the chunks back into a single text block
         full_transcript = " ".join(results['documents'])
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
-    # B. Build the strict JSON prompt for Llama 3
     prompt = f"""
     You are an expert AI Tutor. Based ONLY on the following lecture transcript, generate 3 multiple-choice questions.
     You must respond STRICTLY with a JSON array of objects. Do not include markdown formatting, backticks, or any other text.
@@ -59,14 +60,12 @@ async def generate_quiz(session_id: str):
     """
     
     try:
-        # C. Call Groq for blazing-fast inference
         response = groq_client.chat.completions.create(
             messages=[{"role": "user", "content": prompt}],
-            model="llama-3.1-8b-instant", # Fast, reliable, and great at JSON formatting
-            temperature=0.3, # Low temperature so it doesn't hallucinate outside the transcript
+            model="llama-3.1-8b-instant",
+            temperature=0.3,
         )
         
-        # D. Parse the string response back into actual JSON for the frontend
         raw_text = response.choices[0].message.content.strip()
         quiz_json = json.loads(raw_text)
         
@@ -84,14 +83,36 @@ async def generate_quiz(session_id: str):
 # 4. THE GRADING API 
 # ---------------------------------------------------------
 @router.post("/submit")
-async def submit_quiz(submission: QuizSubmission):
-    """
-    Receives the user's answers and calculates a score.
-    (PostgreSQL database insertion will go here)
-    """
-    # For now, we will return a mock success response so the Frontend Lead can test
+async def submit_quiz(submission: QuizSubmission, db: Session = Depends(get_db)):
+    correct_count = 0
+    total_questions = len(submission.answers)
+    
+    # 1. Grade the submission
+    for item in submission.answers:
+        if item.user_answer.strip().lower() == item.correct_answer.strip().lower():
+            correct_count += 1
+            
+    # 2. Store in the TestResults table
+    new_result = models.TestResult(
+        user_id=submission.user_id,
+        session_id=submission.session_id,
+        score=correct_count,
+        total_questions=total_questions
+    )
+    
+    try:
+        db.add(new_result)
+        db.commit()
+        db.refresh(new_result)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to save score: {str(e)}")
+
+    # 3. Return the final grade
     return {
-        "message": "Quiz submitted successfully!",
-        "session_id": submission.session_id,
-        "status": "graded"
+        "message": "Quiz graded and saved successfully!",
+        "result_id": new_result.id,
+        "score": correct_count,
+        "total": total_questions,
+        "percentage": round((correct_count / total_questions) * 100, 1) if total_questions > 0 else 0
     }

@@ -106,3 +106,11 @@ class Feedback(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="feedback")
+class TestResult(Base):
+    __tablename__ = "test_results"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True)
+    session_id = Column(String, index=True)
+    score = Column(Integer)
+    total_questions = Column(Integer)

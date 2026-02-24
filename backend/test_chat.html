@@ -10,7 +10,7 @@
         <ul id='messages'></ul>
 
         <script>
-            var ws = new WebSocket("ws://127.0.0.1:8000/ws/chat/test-session-123");
+            var ws = new WebSocket("ws://127.0.0.1:8000/ws/chat/c0ca1616-b5ae-4bd4-9a71-f4331f7b2efe");
             
             ws.onmessage = function(event) {
                 var messages = document.getElementById('messages');
