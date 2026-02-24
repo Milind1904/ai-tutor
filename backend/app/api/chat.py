@@ -1,16 +1,15 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 import json
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.ai_engine.chains.rag_chain import generate_answer
+from app.ai_engine.chains.rag_chain import RAGChain
 from app.ai_engine.voice.stt import transcribe_audio_stream
+from app.ai_engine.voice.tts import text_to_speech_streaming
 
 router = APIRouter()
+rag_engine = RAGChain()
 
 @router.websocket("/{session_id}")
 async def websocket_chat(websocket: WebSocket, session_id: str):
-    """
-    The Real-Time AI Orchestrator that handles text, voice, and RAG generation.
-    """
     await websocket.accept()
     print(f"🔗 Live connection established for session: {session_id}")
     
@@ -18,34 +17,57 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
         while True:
             message = await websocket.receive()
             
-            # --- THE FIX: Safely exit if the browser closes the connection ---
             if message.get("type") == "websocket.disconnect":
-                print(f"❌ Student disconnected from session: {session_id}")
                 break
                 
             user_text = ""
-            
-            # 1. Voice Data Handling (Speech-to-Text)
             if "bytes" in message:
                 audio_bytes = message["bytes"]
-                print(f"🎤 Received Voice Audio: {len(audio_bytes)} bytes")
-                await websocket.send_text("Listening...")
-                
                 user_text = transcribe_audio_stream(audio_bytes)
                 print(f"🗣️ Transcribed Text: {user_text}")
-            
-            # 2. Text Data Handling
             elif "text" in message:
                 user_text = message["text"]
                 print(f"📝 Received Text: {user_text}")
             
-            # 3. Call the AI Engine if we have text to process
             if user_text:
-                response = generate_answer(user_text, session_id)
-                final_answer = response.get("answer", str(response)) if isinstance(response, dict) else str(response)
-                await websocket.send_text(final_answer)
-                
+                current_sentence = ""
+                for token in rag_engine.generate_answer_streaming(user_text, session_id):
+                    current_sentence += token
+                    if any(punct in token for punct in ['.', '!', '?']):
+                        clean_sentence = current_sentence.strip()
+                        if clean_sentence:
+                            print(f"🚀 Streaming sentence: {clean_sentence}")
+                            
+                            full_audio_bytes = b""
+                            try:
+                                # Attempt to get audio, but don't crash if it fails
+                                async for audio_chunk in text_to_speech_streaming(clean_sentence):
+                                    full_audio_bytes += audio_chunk
+                            except Exception as tts_err:
+                                print(f"⚠️ TTS API blocked/failed: {tts_err}")
+                            
+                            await websocket.send_json({
+                                "text": clean_sentence,
+                                "audio": full_audio_bytes.hex()
+                            })
+                        current_sentence = ""
+                        
+                clean_sentence = current_sentence.strip()
+                if clean_sentence:
+                    full_audio_bytes = b""
+                    try:
+                        async for audio_chunk in text_to_speech_streaming(clean_sentence):
+                            full_audio_bytes += audio_chunk
+                    except Exception as tts_err:
+                        print(f"⚠️ TTS API blocked/failed: {tts_err}")
+                        
+                    await websocket.send_json({
+                        "text": clean_sentence,
+                        "audio": full_audio_bytes.hex()
+                    })
+                    
     except WebSocketDisconnect:
         print(f"❌ Student disconnected from session: {session_id}")
     except Exception as e:
         print(f"⚠️ Error processing AI response: {str(e)}")
+        await websocket.send_json({"text": f"System Error: {str(e)}", "audio": ""})
