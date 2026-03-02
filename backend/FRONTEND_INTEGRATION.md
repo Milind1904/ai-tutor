@@ -21,9 +21,11 @@ This is a persistent, bidirectional connection for the AI Tutor. It supports bot
 
 * **Endpoint:** `ws://127.0.0.1:8000/chat/{session_id}`
 * **Connection:** Standard WebSocket API.
+
 * **Sending Text:** Send a standard JSON string.
     ```javascript
     socket.send(JSON.stringify({ "text": "What is the main topic of this video?" }));
+    ```
 
 * **Receiving Responses:** The server will stream back JSON objects containing the text and hex-encoded audio sentence-by-sentence.
     ```javascript
@@ -33,13 +35,12 @@ This is a persistent, bidirectional connection for the AI Tutor. It supports bot
       "audio": "fffb90440000..." // Hex string of the MP3/WAV chunk
     }
     ```
-    ```
+
 * **Sending Voice:** Send a raw binary audio blob directly from the browser's MediaRecorder API.
     ```javascript
     // Example: sending raw audio bytes
     socket.send(audioBlob); 
     ```
-* **Receiving Responses:** The server will stream back raw text strings containing the AI's response.
 
 ---
 

@@ -5,9 +5,12 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status,
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session as DBSession
 from app.database.base import get_db
-from app.database import models
+from app.db import models
 from app.api.deps import get_current_user
 from app.services.ai_tasks import process_video_for_ai
+import os
+from fastapi import Request, HTTPException
+from fastapi.responses import StreamingResponse
 
 router = APIRouter()
 
@@ -26,7 +29,7 @@ async def upload_video(
     Securely uploads a video, ensures the user is an admin, and triggers AI ingestion.
     """
     # 1. Security Check: Only admins can upload content
-    if current_user.role.value != "admin":
+    if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, 
             detail="Not authorized to upload videos. Admin access required."
@@ -66,34 +69,58 @@ async def upload_video(
 
 
 @router.get("/stream/{filename}")
-def stream_video(filename: str, request: Request):
-    """
-    Streams a video file in chunks using HTTP 206 Partial Content.
-    Allows the frontend video player to scrub forward and backward smoothly.
-    """
-    video_path = os.path.join(UPLOAD_DIR, filename)
+def stream_video(filename: str, request: Request): 
+    # NOTE: If you have a Depends(get_current_user) here, REMOVE it temporarily!
     
-    # 1. Check if the file actually exists
+    video_path = f"uploads/videos/{filename}" 
+    
     if not os.path.exists(video_path):
         raise HTTPException(status_code=404, detail="Video not found")
         
     file_size = os.path.getsize(video_path)
     range_header = request.headers.get("range")
     
-    # Default to sending the whole file if no range is requested
-    start = 0
-    end = file_size - 1
-    status_code = 200
-    
-    # 2. Parse the Range header (Frontend says: "Give me bytes 1000 to 2000")
     if range_header:
-        start_str, end_str = range_header.replace("bytes=", "").split("-")
-        start = int(start_str)
-        if end_str:
-            end = int(end_str)
-        status_code = 206 # HTTP 206 means "Partial Content"
+        # Browser says: "Give me this specific chunk"
+        start_str = range_header.replace("bytes=", "").split("-")[0]
+        start = int(start_str) if start_str else 0
+        # Serve 2MB chunks for smooth browser buffering
+        end = min(start + (2 * 1024 * 1024) - 1, file_size - 1)
+        status_code = 206
+    else:
+        # Browser didn't ask for a chunk. Tell it the REAL full size.
+        start = 0
+        end = file_size - 1
+        status_code = 200
         
-    chunk_size = (end - start) + 1
+    content_length = (end - start) + 1
+    
+    # Safely yield the file in tiny 64KB pieces to protect RAM
+    def iterfile():
+        with open(video_path, "rb") as f:
+            f.seek(start)
+            remaining = content_length
+            while remaining > 0:
+                data = f.read(min(65536, remaining))
+                if not data:
+                    break
+                yield data
+                remaining -= len(data)
+                
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(content_length),
+        "Content-Type": "video/mp4",
+    }
+    
+    if status_code == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+        
+    return StreamingResponse(
+        iterfile(), 
+        status_code=status_code, 
+        headers=headers
+    )
     
     # 3. Create a generator that reads the file chunk by chunk
     def file_iterator(file_path, offset, bytes_to_read):

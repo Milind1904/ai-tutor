@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
 from app.database.base import get_db
-from app.database import models
+from app.db import models
 from app.core.security import SECRET_KEY, ALGORITHM
 
 # This tells FastAPI where our login endpoint is

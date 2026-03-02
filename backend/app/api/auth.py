@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from datetime import timedelta
-from app.database import models
+from app.db import models
 from app.core import security
 from app.database.base import get_db
 
@@ -28,7 +28,7 @@ async def login(
     # 3. Create Access Token
     access_token_expires = timedelta(minutes=security.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = security.create_access_token(
-        data={"sub": user.email, "role": user.role.value}, 
+        data={"sub": user.email, "role": user.role}, 
         expires_delta=access_token_expires
     )
     
