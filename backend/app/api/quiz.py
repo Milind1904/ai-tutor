@@ -4,6 +4,8 @@ from typing import List
 from sqlalchemy.orm import Session
 from app.db.models import TestResult 
 from app.api.deps import get_db, get_current_user
+from app.ai_engine.chains.quiz_chain import QuizChain # Import the logic
+from app.db import models # To query session info
 
 router = APIRouter(prefix="/quiz", tags=["Assessments"])
 
@@ -19,26 +21,26 @@ class QuizSubmitSchema(BaseModel):
     answers: List[QuizAnswerSchema]
 
 # --- 2. API Endpoints ---
+quiz_gen = QuizChain()
 
 @router.get("/generate/{session_id}")
 async def generate_quiz(
     session_id: str,
+    db: Session = Depends(get_db), # Add DB to fetch session
     current_user = Depends(get_current_user) 
 ):
-    """
-    Retrieves course content from ChromaDB and generates 10 MCQ questions. [cite: 765, 766]
-    """
-    
-    return {
-        "session_id": session_id,
-        "quiz": [
-            {
-                "question": "What color is the sky?",
-                "options": ["Red", "Blue", "Green", "Yellow"],
-                "answer": "Blue"
-            }
-        ]
-    }
+    # 1. Verify the session exists in PostgreSQL [cite: 801]
+    session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
+    if not session_record:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    # 2. Call the AI Orchestrator [cite: 822]
+    # This automatically queries ChromaDB and uses the LLM [cite: 766]
+    try:
+        quiz_data = quiz_gen.generate_quiz(session_id=session_id, num_questions=10)
+        return quiz_data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI Quiz Generation failed: {str(e)}")
 
 @router.post("/submit")
 async def submit_quiz(

@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from app.api import auth, videos, courses, sessions, chat, quiz
+from app.api import analytics
 
 app = FastAPI(title="AI Tutor Backend")
 
@@ -20,8 +21,8 @@ app.include_router(videos.router, prefix="/admin", tags=["Video Management"])
 app.include_router(courses.router, prefix="/courses", tags=["Course Management"]) 
 app.include_router(sessions.router, prefix="/sessions", tags=["Session Management"])
 app.include_router(quiz.router, prefix="/quiz", tags=["Assessments"])
-# WebSocket handler
 app.include_router(chat.router, prefix="/chat", tags=["Real-Time Chat"])
+app.include_router(analytics.router)
 
 @app.get("/")
 def read_root():

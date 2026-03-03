@@ -15,10 +15,11 @@ class SessionCreate(SessionBase):
     pass
 
 # Properties to return to the client
-class SessionResponse(SessionBase):
+class SessionResponse(BaseModel):
     id: UUID
-    created_at: datetime
-    transcript_text: Optional[str] = None
+    course_id: UUID
+    video_s3_key: Optional[str] = None
+    transcript_text_id: Optional[str] = None
 
     class Config:
-        from_attributes = True 
+        from_attributes = True

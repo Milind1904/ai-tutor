@@ -1,4 +1,5 @@
 import json
+import base64
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,6 @@ async def websocket_chat(
 ):
     # 1. Manually verify the token before accepting the connection
     try:
-       
         user = get_current_user(token=token, db=db)
     except Exception as e:
         print(f"⚠️ WebSocket Auth Failed: {e}")
@@ -40,9 +40,17 @@ async def websocket_chat(
             user_text = ""
             if "bytes" in message:
                 audio_bytes = message["bytes"]
-                user_text = transcribe_audio_stream(audio_bytes)
+                raw_text = transcribe_audio_stream(audio_bytes)
+                
+                # Sanitize Whisper's empty/silent outputs
+                if raw_text:
+                    clean_raw = raw_text.strip()
+                    # Catch common silence hallucinations
+                    if clean_raw not in ["", ".", "...", " ."]: 
+                        user_text = clean_raw
+                        
             elif "text" in message:
-                user_text = message["text"]
+                user_text = message["text"].strip()
             
             if user_text:
                 current_sentence = ""
@@ -58,9 +66,12 @@ async def websocket_chat(
                             except Exception as tts_err:
                                 print(f"⚠️ TTS Error: {tts_err}")
                             
+                            # Encode audio as Base64 for the frontend
+                            encoded_audio = base64.b64encode(full_audio_bytes).decode('utf-8') if full_audio_bytes else ""
+                            
                             await websocket.send_json({
                                 "text": clean_sentence,
-                                "audio": full_audio_bytes.hex()
+                                "audio": encoded_audio
                             })
                         current_sentence = ""
                         
@@ -73,10 +84,19 @@ async def websocket_chat(
                     except Exception as tts_err:
                         print(f"⚠️ TTS Error: {tts_err}")
                         
+                    # Encode audio as Base64 for the frontend
+                    encoded_audio = base64.b64encode(full_audio_bytes).decode('utf-8') if full_audio_bytes else ""
+                        
                     await websocket.send_json({
                         "text": clean_sentence,
-                        "audio": full_audio_bytes.hex()
+                        "audio": encoded_audio
                     })
+            else:
+                # NEW: Prevent the frontend (and test script) from freezing!
+                await websocket.send_json({
+                    "text": "I didn't quite catch that. Could you repeat?",
+                    "audio": "" # No audio sent to save TTS generation time
+                })
                     
     except WebSocketDisconnect:
         print(f"❌ Student disconnected from session: {session_id}")

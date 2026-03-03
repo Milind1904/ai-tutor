@@ -13,10 +13,11 @@ class CourseCreate(CourseBase):
     pass
 
 # Properties to return to the client
-class CourseResponse(CourseBase):
+class CourseResponse(BaseModel):
     id: UUID
-    created_by: UUID
-    created_at: datetime
+    title: str
+    description: Optional[str] = None
+    instructor_id: Optional[UUID] = None  
 
     class Config:
-        from_attributes = True  # Allows Pydantic to read SQLAlchemy models
+        from_attributes = True # Allows Pydantic to read SQLAlchemy models
