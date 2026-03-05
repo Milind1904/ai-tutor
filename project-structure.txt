@@ -1,0 +1,111 @@
+```
+📦 
+├─ .gitignore
+├─ LICENSE
+├─ README.md
+├─ backend
+│  ├─ .gitignore
+│  ├─ Dockerfile
+│  ├─ FRONTEND_INTEGRATION.md
+│  ├─ alembic.ini
+│  ├─ alembic
+│  │  ├─ README
+│  │  ├─ env.py
+│  │  ├─ script.py.mako
+│  │  └─ versions
+│  │     ├─ 2c069cfd4f9b_add_testresults_table.py
+│  │     └─ f00445d56e48_initial_tables.py
+│  ├─ app
+│  │  ├─ __init__.py
+│  │  ├─ ai_engine
+│  │  │  ├─ __init__.py
+│  │  │  ├─ chains
+│  │  │  │  ├─ __init__.py
+│  │  │  │  ├─ quiz_chain.py
+│  │  │  │  └─ rag_chain.py
+│  │  │  ├─ ingestion
+│  │  │  │  ├─ __init__.py
+│  │  │  │  ├─ audio_loader.py
+│  │  │  │  ├─ embedder.py
+│  │  │  │  └─ transcriber.py
+│  │  │  ├─ prompts
+│  │  │  │  ├─ __init__.py
+│  │  │  │  ├─ quiz.py
+│  │  │  │  ├─ quiz_prompt.py
+│  │  │  │  ├─ tutor.py
+│  │  │  │  └─ tutor_prompt.py
+│  │  │  ├─ results
+│  │  │  │  ├─ .gitkeep
+│  │  │  │  ├─ WEEK1_RESULTS.md
+│  │  │  │  ├─ WEEK2_RESULTS.md
+│  │  │  │  └─ WEEK3_RESULTS.md
+│  │  │  ├─ tests
+│  │  │  │  ├─ __init__.py
+│  │  │  │  ├─ check_environment.py
+│  │  │  │  ├─ test_chromadb.py
+│  │  │  │  ├─ test_full_pipeline.py
+│  │  │  │  ├─ test_gemini.py
+│  │  │  │  ├─ test_groq.py
+│  │  │  │  ├─ test_rag_benchmark.py
+│  │  │  │  ├─ test_tts.py
+│  │  │  │  ├─ test_voice_benchmark.py
+│  │  │  │  └─ test_whisper.py
+│  │  │  └─ voice
+│  │  │     ├─ __init__.py
+│  │  │     ├─ orchestrator.py
+│  │  │     ├─ stt.py
+│  │  │     └─ tts.py
+│  │  ├─ api
+│  │  │  ├─ __init__.py
+│  │  │  ├─ api.py
+│  │  │  ├─ auth.py
+│  │  │  ├─ chat.py
+│  │  │  ├─ courses.py
+│  │  │  ├─ deps.py
+│  │  │  ├─ quiz.py
+│  │  │  ├─ sessions.py
+│  │  │  ├─ v1
+│  │  │  │  ├─ __init__.py
+│  │  │  │  ├─ auth.py
+│  │  │  │  ├─ chat.py
+│  │  │  │  ├─ courses.py
+│  │  │  │  └─ upload.py
+│  │  │  └─ videos.py
+│  │  ├─ core
+│  │  │  ├─ __init__.py
+│  │  │  ├─ config.py
+│  │  │  └─ security.py
+│  │  ├─ database
+│  │  │  ├─ base.py
+│  │  │  └─ models.py
+│  │  ├─ db
+│  │  │  ├─ __init__.py
+│  │  │  ├─ base.py
+│  │  │  ├─ models.py
+│  │  │  └─ session.py
+│  │  ├─ main.py
+│  │  ├─ schemas
+│  │  │  ├─ __init__.py
+│  │  │  ├─ course.py
+│  │  │  ├─ session.py
+│  │  │  └─ user.py
+│  │  └─ services
+│  │     ├─ __init__.py
+│  │     ├─ ai_tasks.py
+│  │     ├─ auth_service.py
+│  │     └─ video_service.py
+│  ├─ create_admin.py
+│  ├─ create_user.py
+│  ├─ init_db.py
+│  ├─ requirements.txt
+│  ├─ setup_final.bat
+│  ├─ setup_final.sh
+│  ├─ test_chat.html
+│  └─ uploads
+│     └─ videos
+│        └─ c2e21df2-6940-49a6-8215-b412367a3519.mp4
+├─ docker-compose.yml
+├─ frontend/
+├─ scripts
+│  └─ fix_chromadb.py
+└─ setup_project.py
