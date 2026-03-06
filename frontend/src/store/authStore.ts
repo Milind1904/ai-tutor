@@ -1,9 +1,10 @@
+
 import { create } from "zustand";
 import type { AuthUser } from "../types";
 
 interface AuthState {
   user: AuthUser | null;
-  isLoading: boolean; // true while /auth/me is in-flight on app load
+  isLoading: boolean;
   setUser: (user: AuthUser) => void;
   clearUser: () => void;
   setLoading: (loading: boolean) => void;
@@ -11,11 +12,17 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  isLoading: true, // Starts true — app must verify session before rendering
+
+  // Starts true — app must verify the stored token with /auth/me
+  // before rendering any protected content, preventing route flicker.
+  isLoading: true,
+
   setUser: (user) => set({ user }),
+
   clearUser: () => {
     localStorage.removeItem("access_token");
     set({ user: null });
   },
+
   setLoading: (loading) => set({ isLoading: loading }),
 }));

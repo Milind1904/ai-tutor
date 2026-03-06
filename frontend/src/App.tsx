@@ -4,9 +4,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "./store/authStore";
 import { getMe } from "./api/authApi";
 import ProtectedRoute from "./components/ProtectedRoute";
-
-// Pages (we'll build these next — import now so routing is complete)
 import LoginPage from "./pages/LoginPage";
+import SignUpPage from "./pages/SignUpPage";
 import ClassroomPage from "./pages/ClassroomPage";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminAnalytics from "./pages/AdminAnalytics";
@@ -14,20 +13,16 @@ import AdminAnalytics from "./pages/AdminAnalytics";
 export default function App() {
   const { setUser, clearUser, setLoading } = useAuthStore();
 
-  // ───────────────────────────────────────────────────────────
-  // On every app load, check if we have a stored token and
-  // re-validate it with the server via GET /auth/me.
-  // This is what makes "remember me" work securely.
-  // ───────────────────────────────────────────────────────────
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
     if (!token) {
-      // No token stored — go straight to login
       setLoading(false);
       return;
     }
 
+    // Re-validate persisted token on every app load.
+    // If /auth/me throws, the token is expired — wipe it and go to login.
     getMe()
       .then((meData) => {
         setUser({
@@ -37,13 +32,8 @@ export default function App() {
           token,
         });
       })
-      .catch(() => {
-        // Token is expired or invalid — clean up and force login
-        clearUser();
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      .catch(() => clearUser())
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -51,30 +41,22 @@ export default function App() {
       <Routes>
         {/* Public */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignUpPage />} />
 
-        {/* Trainee routes */}
+        {/* Trainee only */}
         <Route element={<ProtectedRoute allowedRoles={["trainee"]} />}>
           <Route path="/dashboard" element={<Navigate to="/login" replace />} />
           <Route path="/classroom/:sessionId" element={<ClassroomPage />} />
         </Route>
 
-        {/* Admin routes */}
+        {/* Admin only */}
         <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
           <Route path="/admin/courses" element={<AdminDashboard />} />
           <Route path="/admin/analytics" element={<AdminAnalytics />} />
         </Route>
 
-        {/* Fallback */}
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>
   );
 }
-
-// ## 🔐 Security Note #2 — Why `ProtectedRoute` Uses `isLoading`
-
-// Without the `isLoading` guard, here's what happens on page refresh:
-// 1. User refreshes /admin/courses
-// 2. Zustand initializes with user: null (memory cleared)
-// 3. ProtectedRoute sees null → redirects to /login  ← WRONG FLASH
-// 4. getMe() resolves → user is valid → but they're already on /login

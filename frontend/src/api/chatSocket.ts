@@ -16,7 +16,7 @@ import { useChatStore } from "../store/chatStore";
  *   - Auto-reconnect on unexpected disconnect (up to 3 attempts)
  */
 
-const WS_BASE_URL = "ws://127.0.0.1:8000";
+const WS_BASE_URL = import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8000";
 const MAX_RECONNECT_ATTEMPTS = 3;
 const RECONNECT_DELAY_MS = 2000;
 

@@ -2,29 +2,49 @@
 // AUTH
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * POST /auth/login response.
+ * Request MUST be sent as application/x-www-form-urlencoded.
+ * axiosClient handles the encoding automatically.
+ */
 export interface LoginResponse {
   access_token: string;
   token_type: "bearer";
 }
 
+/**
+ * GET /auth/me response.
+*/
 export interface AuthMeResponse {
-  id: string;
+  id: string;       // UUIDv4
   email: string;
   role: "admin" | "trainee";
 }
+
 
 export interface AuthUser {
-  id: string;
+  id: string;       // UUIDv4
   email: string;
   role: "admin" | "trainee";
-  token: string;
+  token: string;    // Raw JWT — never log this, never expose in URLs
 }
 
-// NOTE: The UI label is "Email" but the form field key sent to the
-// backend MUST be "username" — this is a FastAPI OAuth2 convention.
+
 export interface LoginCredentials {
   username: string;
   password: string;
+}
+
+export interface RegisterPayload {
+  email: string;
+  password: string;
+}
+
+export interface RegisterResponse {
+  message: string;
+  user_id: string;  // UUIDv4
+  email: string;
+  role: "trainee";  // Always trainee — enforced by backend
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -42,19 +62,14 @@ export interface CreateCoursePayload {
   description: string;
 }
 
-// PUT /courses/{id} uses the same shape
 export type UpdateCoursePayload = CreateCoursePayload;
 
-/**
- * IMPORTANT — Two separate identifiers:
- *   session.id          → WebSocket URL + quiz endpoints
- *   session.video_s3_key → GET /admin/stream/{video_s3_key} only
- * Never swap these. The backend will silently fail or 404.
- */
+
 export interface Session {
   id: string;
   course_id: string;
   video_s3_key: string;
+  transcript_text_id?: string; // Optional — only present if transcript has been generated
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -73,25 +88,23 @@ export interface UploadResponse {
 export type MessageRole = "user" | "ai";
 
 export interface ChatMessage {
-  id: string;            // Client-generated UUID for React key prop
+  id: string;            // Client-generated UUID — only used as React key
   role: MessageRole;
   text: string;
   timestamp: Date;
   isStreaming?: boolean; // true while AI is still appending chunks
 }
 
-// Sent TO the server (text mode)
 export interface WsOutgoingTextMessage {
   type: "text";
   content: string;
-  timestamp_seconds?: number; // Current video position for AI context
+  timestamp_seconds?: number; // Current video position — gives AI context
 }
 
-// Received FROM the server
 export interface WsIncomingMessage {
   type: "audio_response";
   text: string;
-  audio_chunk: string; // Base64-encoded MP3/WAV
+  audio_chunk: string; // Base64
 }
 
 export type WsConnectionStatus =
@@ -108,7 +121,7 @@ export type WsConnectionStatus =
 export interface QuizQuestion {
   question: string;
   options: string[];
-  correct_answer: number; // Zero-based index
+  correct_answer: number; 
   explanation: string;
 }
 
@@ -117,19 +130,15 @@ export interface QuizPayload {
   questions: QuizQuestion[];
 }
 
-/**
- * One answer entry in the submit payload.
- * Both user_answer and correct_answer are zero-based integer indices.
- */
+
 export interface QuizAnswerItem {
   question: string;
-  user_answer: number;
-  correct_answer: number;
+  user_answer: number;    
+  correct_answer: number; 
 }
 
 export interface QuizSubmitRequest {
   session_id: string;
-  // user_id is intentionally omitted — backend extracts it from the JWT
   answers: QuizAnswerItem[];
 }
 
@@ -151,6 +160,10 @@ export interface UserAnalyticsHistory {
   percentage: number;
 }
 
+/**
+ * GET /analytics/user/
+ * Trainee only. user_id extracted from JWT server-side.
+ */
 export interface UserAnalyticsResponse {
   user_id: string;
   total_quizzes_taken: number;
@@ -160,7 +173,7 @@ export interface UserAnalyticsResponse {
 
 /**
  * GET /analytics/admin/
- * Admin-only. JWT must have role: "admin" or backend returns 403.
+ * Admin only. Returns 403 if called with a trainee JWT.
  */
 export interface AdminAnalyticsResponse {
   total_registered_trainees: number;
