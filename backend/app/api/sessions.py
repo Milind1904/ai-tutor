@@ -10,7 +10,7 @@ from app.api.deps import get_current_user
 
 router = APIRouter()
 
-@router.post("/") # Removed response_model to prevent Pydantic errors
+@router.post("/") 
 def create_session(
     session_in: session_schemas.SessionCreate,
     db: DBSession = Depends(get_db),
@@ -62,3 +62,20 @@ def get_sessions_for_course(
     """
     sessions = db.query(models.Session).filter(models.Session.course_id == course_id).all()
     return sessions
+
+@router.get("/{session_id}", response_model=session_schemas.SessionResponse)
+def get_session_by_id(
+    session_id: uuid.UUID,
+    db: DBSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Fetches a single session by its ID. 
+    Crucial for direct URL access and bookmarking on the frontend.
+    """
+    session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
+    
+    if not session_record:
+        raise HTTPException(status_code=404, detail="Session not found")
+        
+    return session_record
