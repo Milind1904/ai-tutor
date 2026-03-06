@@ -1,5 +1,6 @@
 # Environments
 .env
+.venv
 venv/
 env/
 __pycache__/
@@ -10,3 +11,4 @@ __pycache__/
 
 # SQLite databases (if you used one before Postgres)
 *.db
+

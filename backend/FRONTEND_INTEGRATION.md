@@ -170,3 +170,22 @@ POST /quiz/submit
     }
   ]
 }
+
+7. 
+**POST `/auth/register` (Trainee Signup)**
+* **Description:** Public endpoint to register a new user from the signup form. Automatically assigns the `trainee` role to the account. 
+* **Auth:** Public (No JWT required).
+* **Content-Type:** `application/json`
+* **Payload:**
+
+{
+  "email": "student@example.com",
+  "password": "securepassword123"
+}
+
+{
+  "message": "User registered successfully",
+  "user_id": "8f3a9b21-4c7d-4e9f-a1b2-c3d4e5f6g7h8",
+  "email": "student@example.com",
+  "role": "trainee"
+}
