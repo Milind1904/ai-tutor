@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>AI Tutor WebSocket Test</title>
+    </head>
+    <body>
+        <h2>Test the Real-Time Tunnel (Secured)</h2>
+        <input type="text" id="messageText" placeholder="Type a message..." autocomplete="off" style="width: 300px;"/>
+        <button onclick="sendMessage()">Send</button>
+        <ul id='messages'></ul>
+
+        <script>
+            const token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTc3MjQzODI0MH0.SqkjcQQGat3rOpbLP8L1U9joG956hHOD3qCeHqB95u0";
+            
+            var ws = new WebSocket(`ws://127.0.0.1:8000/chat/c0ca1616-b5ae-4bd4-9a71-f4331f7b2efe?token=${token}`);
+            
+            ws.onmessage = function(event) {
+                var messages = document.getElementById('messages');
+                var message = document.createElement('li');
+                message.style.color = "blue";
+                
+                // 3. Parse the JSON dictionary the server sends back
+                var serverResponse = JSON.parse(event.data);
+                
+                var content = document.createTextNode("AI Tutor: " + serverResponse.text);
+                message.appendChild(content);
+                messages.appendChild(message);
+            };
+            
+            function sendMessage() {
+                var input = document.getElementById("messageText");
+                
+                // 4. Send the exact JSON format your Frontend Lead expects
+                ws.send(JSON.stringify({ "text": input.value }));
+                
+                var messages = document.getElementById('messages');
+                var message = document.createElement('li');
+                message.style.color = "black";
+                var content = document.createTextNode("You: " + input.value);
+                message.appendChild(content);
+                messages.appendChild(message);
+                
+                input.value = '';
+            }
+        </script>
+    </body>
+</html>

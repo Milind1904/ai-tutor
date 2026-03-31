@@ -1,0 +1,14 @@
+# Environments
+.env
+.venv
+venv/
+env/
+__pycache__/
+
+# Testing and Media
+*.wav
+*.mp4
+
+# SQLite databases (if you used one before Postgres)
+*.db
+
