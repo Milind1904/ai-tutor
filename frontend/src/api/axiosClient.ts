@@ -1,6 +1,7 @@
-
+// src/api/axiosClient.ts
 import axios from "axios";
 
+// In Docker: browser calls host machine's exposed port, not the container name
 export const BASE_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 
 const axiosClient = axios.create({
@@ -10,9 +11,6 @@ const axiosClient = axios.create({
   },
 });
 
-// Attach JWT to every outgoing request.
-// Interceptors run outside React so we read from localStorage here.
-// Zustand is the primary store — localStorage is the persistence fallback.
 axiosClient.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("access_token");
@@ -24,8 +22,6 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Global 401 handler — token expired or invalid.
-// Clears storage and hard-redirects to login, resetting all React state.
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {

@@ -35,12 +35,12 @@ export async function getSessionsByCourse(courseId: string): Promise<Session[]> 
   return data;
 }
 
-// Added from updated_backend.md — enables direct URL access and bookmarking
 export async function getSessionById(sessionId: string): Promise<Session> {
   const { data } = await axiosClient.get<Session>(`/sessions/${sessionId}`);
   return data;
 }
 
+// Swagger shows {filename} not {video_s3_key} — same value, different name in backend
 export function getVideoStreamUrl(videoS3Key: string): string {
   return `http://127.0.0.1:8000/admin/stream/${videoS3Key}`;
 }

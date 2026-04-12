@@ -23,6 +23,13 @@ services:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/ai_tutor
     depends_on:
       - db
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   frontend:
     build: ./frontend

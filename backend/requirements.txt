@@ -1,25 +1,40 @@
-# --- Core API ---
+# Core API
 fastapi==0.109.2
 uvicorn[standard]==0.27.1
 pydantic==2.6.1
 python-multipart==0.0.9
+python-dotenv==1.2.1
 
-# --- Database ---
+# Database
 sqlalchemy==2.0.27
 alembic==1.13.1
 psycopg2-binary==2.9.9
 
-# --- Security ---
+# Security
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 
-# --- AI & Vector DB ---
+# AI & Vector DB
 langchain==0.1.9
 langchain-community==0.0.24
 langchain-google-genai==0.0.9
 chromadb==0.4.22
+groq==1.0.0
+sentence-transformers
 
-# --- Audio Utils ---
-edge-tts==6.1.10
+# Whisper / Voice
+faster-whisper==1.2.1
+edge-tts==7.2.7
+
+# Audio
 ffmpeg-python==0.2.0
-groq
+av
+
+# HTTP
+httpx==0.28.1
+requests==2.32.5
+
+# Torch (CUDA 12.1)
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch==2.5.1+cu121
+torchaudio==2.5.1+cu121
