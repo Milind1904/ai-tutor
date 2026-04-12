@@ -74,26 +74,25 @@ export class ChatSocket {
     const store = useChatStore.getState();
 
     // Binary frame — not expected from server but guard anyway
-    if (event.data instanceof ArrayBuffer) {
-      return;
-    }
+    if (event.data instanceof ArrayBuffer) return;
 
     try {
       const payload: WsIncomingMessage = JSON.parse(event.data as string);
 
-      if (payload.type === "audio_response") {
-        // Append text chunk to the streaming AI message
+      if (payload.type === "text_done") {
+        store.finalizeLastMessage();
+      } else if (payload.type === "done") {
+        store.markLastMessageAudioReady();
+      } else if (payload.type === "audio_response") {
         if (payload.text) {
           store.appendToLastMessage(payload.text);
         }
-
-        // Push Base64 audio chunk to the queue for AudioPlayer to consume
         if (payload.audio_chunk) {
-          store.enqueueAudio(payload.audio_chunk);
+          store.appendAudioToLastMessage(payload.audio_chunk);
         }
       }
     } catch {
-      if (typeof event.data === "string") { // If the message is a Non-JSON string.
+      if (typeof event.data === "string") {
         store.appendToLastMessage(event.data);
       }
     }

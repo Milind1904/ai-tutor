@@ -88,11 +88,13 @@ export interface UploadResponse {
 export type MessageRole = "user" | "ai";
 
 export interface ChatMessage {
-  id: string;            // Client-generated UUID — only used as React key
+  id: string;              // Client-generated UUID — only used as React key
   role: MessageRole;
   text: string;
   timestamp: Date;
-  isStreaming?: boolean; // true while AI is still appending chunks
+  isStreaming?: boolean;   // true while AI is still appending text chunks
+  audioChunks?: string[];  // Base64 audio chunks accumulated per-message
+  audioReady?: boolean;    // true once all TTS for this message has arrived
 }
 
 export interface WsOutgoingTextMessage {
@@ -101,11 +103,10 @@ export interface WsOutgoingTextMessage {
   timestamp_seconds?: number; // Current video position — gives AI context
 }
 
-export interface WsIncomingMessage {
-  type: "audio_response";
-  text: string;
-  audio_chunk: string; // Base64
-}
+export type WsIncomingMessage =
+  | { type: "audio_response"; text: string; audio_chunk: string }
+  | { type: "text_done" }
+  | { type: "done" };
 
 export type WsConnectionStatus =
   | "idle"

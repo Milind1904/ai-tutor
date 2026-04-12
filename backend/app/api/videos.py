@@ -63,8 +63,7 @@ async def upload_video(
     # 6. Return success immediately while AI processes in the background
     return {
         "message": "Video uploaded successfully. AI is processing it in the background.",
-        "filename": unique_filename,
-        "saved_path": file_path
+        "video_s3_key": unique_filename,
     }
 
 

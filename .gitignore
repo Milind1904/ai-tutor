@@ -271,3 +271,6 @@ scripts/temp/
 !.env.example
 !backend/.env.example
 !frontend/.env.example
+
+.claude
+CLAUDE.md

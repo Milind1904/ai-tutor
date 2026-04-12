@@ -1,0 +1,63 @@
+{
+  "session_id": "test_session_video_001",
+  "num_questions": 5,
+  "difficulty": "medium",
+  "questions": [
+    {
+      "question": "What is the speaker's opinion about the battery life of the device?",
+      "options": [
+        "The speaker thinks the battery life is poor.",
+        "The speaker doesn't care about the battery life.",
+        "The speaker thinks the battery life is excellent.",
+        "The speaker thinks the battery life is average."
+      ],
+      "correct_answer": 2,
+      "explanation": "The speaker's opinion is neutral, and they mention that they haven't had to think about the battery life, suggesting it's not a major concern for them."
+    },
+    {
+      "question": "What feature is mentioned as being available on the device?",
+      "options": [
+        "A feature called Olog for filming professional-looking footage.",
+        "A feature called MagSafe for wireless charging.",
+        "A feature called OxygenOS for customizing the user interface.",
+        "A feature called IP69 dust and water resistance."
+      ],
+      "correct_answer": 0,
+      "explanation": "The speaker specifically mentions Olog as a feature that allows filming professional-looking footage."
+    },
+    {
+      "question": "What is the speaker's personal preference for the device's design?",
+      "options": [
+        "The speaker prefers a minimalist design.",
+        "The speaker prefers a bulky design.",
+        "The speaker doesn't care about the design.",
+        "The speaker thinks the design is average."
+      ],
+      "correct_answer": 0,
+      "explanation": "The speaker mentions that they are a 'pretentious douchebag' and like the minimalist launcher, suggesting a preference for a minimalist design."
+    },
+    {
+      "question": "How does the speaker describe the device's camera?",
+      "options": [
+        "The speaker thinks the camera is average.",
+        "The speaker thinks the camera is poor.",
+        "The speaker thinks the camera is excellent.",
+        "The speaker says there's no such thing as a bad camera, just good or bad users."
+      ],
+      "correct_answer": 3,
+      "explanation": "The speaker says 'At this point there's really no such thing as a bad camera just how good or bad the user is', indicating that the quality of the camera is not the issue, but rather the user's skill."
+    },
+    {
+      "question": "What is the speaker's opinion about the OxygenOS user interface?",
+      "options": [
+        "The speaker thinks OxygenOS is cluttered.",
+        "The speaker thinks OxygenOS is excellent.",
+        "The speaker thinks OxygenOS is average.",
+        "The speaker thinks OxygenOS feels almost as clean as stock Android."
+      ],
+      "correct_answer": 3,
+      "explanation": "The speaker mentions that OxygenOS 'feels almost as clean if not cleaner than stock Android at this point', indicating a positive opinion about the user interface."
+    }
+  ],
+  "generation_time": 1.37
+}

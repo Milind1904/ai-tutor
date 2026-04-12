@@ -11,6 +11,11 @@ services:
       - POSTGRES_DB=ai_tutor
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   backend:
     build: ./backend
@@ -22,14 +27,16 @@ services:
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/ai_tutor
     depends_on:
-      - db
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+      db:
+        condition: service_healthy
+    # GPU support — uncomment if NVIDIA Container Toolkit is installed
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
 
   frontend:
     build: ./frontend

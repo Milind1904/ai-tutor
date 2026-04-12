@@ -7,7 +7,7 @@ from app.api.deps import get_db, get_current_user
 from app.ai_engine.chains.quiz_chain import QuizChain # Import the logic
 from app.db import models # To query session info
 
-router = APIRouter(prefix="/quiz", tags=["Assessments"])
+router = APIRouter(tags=["Assessments"])
 
 # --- 1. Pydantic Schemas ---
 
@@ -26,18 +26,24 @@ quiz_gen = QuizChain()
 @router.get("/generate/{session_id}")
 async def generate_quiz(
     session_id: str,
-    db: Session = Depends(get_db), 
-    current_user = Depends(get_current_user) 
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     # 1. Verify the session exists in PostgreSQL
     session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
     if not session_record:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    # 2. Call the AI Orchestrator
-    # This automatically queries ChromaDB and uses the LLM
+    # 2. Derive the ChromaDB key (filename UUID without extension) — same logic as chat.py
+    chroma_session_id = (
+        session_record.video_s3_key.split(".")[0]
+        if session_record.video_s3_key
+        else session_id
+    )
+
+    # 3. Call the AI Orchestrator using the correct ChromaDB key
     try:
-        quiz_data = quiz_gen.generate_quiz(session_id=session_id, num_questions=10)
+        quiz_data = quiz_gen.generate_quiz(session_id=chroma_session_id, num_questions=10)
         return quiz_data
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI Quiz Generation failed: {str(e)}")

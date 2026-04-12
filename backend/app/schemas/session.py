@@ -5,10 +5,10 @@ from datetime import datetime
 
 # Shared properties
 class SessionBase(BaseModel):
-    title: str
+    title: Optional[str] = None
     description: Optional[str] = None
     course_id: UUID
-    video_url: str  
+    video_url: str
 
 # Properties to receive on session creation
 class SessionCreate(SessionBase):

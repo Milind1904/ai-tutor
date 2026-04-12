@@ -9,6 +9,7 @@ import SignUpPage from "./pages/SignUpPage";
 import ClassroomPage from "./pages/ClassroomPage";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminAnalytics from "./pages/AdminAnalytics";
+import TraineeDashboard from "./pages/TraineeDashboard";
 
 export default function App() {
   const { setUser, clearUser, setLoading } = useAuthStore();
@@ -45,7 +46,7 @@ export default function App() {
 
         {/* Trainee only */}
         <Route element={<ProtectedRoute allowedRoles={["trainee"]} />}>
-          <Route path="/dashboard" element={<Navigate to="/login" replace />} />
+          <Route path="/dashboard" element={<TraineeDashboard />} />
           <Route path="/classroom/:sessionId" element={<ClassroomPage />} />
         </Route>
 

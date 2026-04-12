@@ -1,28 +1,18 @@
-
 import { create } from "zustand";
 import type { ChatMessage, WsConnectionStatus } from "../types";
 
 interface ChatState {
-  // Messages
   messages: ChatMessage[];
   addMessage: (message: ChatMessage) => void;
-
-  appendToLastMessage: (chunk: string) => void; // Appends a text chunk to the last AI message in the array. Creates the "typing" streaming effect.
-
-  finalizeLastMessage: () => void; // Marks the last AI message as no longer streaming.
-
+  appendToLastMessage: (chunk: string) => void;
+  appendAudioToLastMessage: (chunk: string) => void;
+  markLastMessageAudioReady: () => void;
+  finalizeLastMessage: () => void;
   clearMessages: () => void;
 
-  // WebSocket connection status
   connectionStatus: WsConnectionStatus;
   setConnectionStatus: (status: WsConnectionStatus) => void;
 
-  // Audio queue for TTS
-  audioQueue: string[];
-  enqueueAudio: (base64Chunk: string) => void; // Each incoming audio_chunk (Base64 string) is pushed here. Plays chunks sequentially so audio never overlaps.
-  dequeueAudio: () => void;
-
-  // Voice recording for STT
   isRecording: boolean;
   setIsRecording: (recording: boolean) => void;
 }
@@ -48,6 +38,29 @@ export const useChatStore = create<ChatState>((set) => ({
       return { messages };
     }),
 
+  appendAudioToLastMessage: (chunk) =>
+    set((state) => {
+      const messages = [...state.messages];
+      const last = messages[messages.length - 1];
+      if (last && last.role === "ai") {
+        messages[messages.length - 1] = {
+          ...last,
+          audioChunks: [...(last.audioChunks ?? []), chunk],
+        };
+      }
+      return { messages };
+    }),
+
+  markLastMessageAudioReady: () =>
+    set((state) => {
+      const messages = [...state.messages];
+      const last = messages[messages.length - 1];
+      if (last && last.role === "ai") {
+        messages[messages.length - 1] = { ...last, audioReady: true };
+      }
+      return { messages };
+    }),
+
   finalizeLastMessage: () =>
     set((state) => {
       const messages = [...state.messages];
@@ -60,20 +73,9 @@ export const useChatStore = create<ChatState>((set) => ({
 
   clearMessages: () => set({ messages: [] }),
 
-  
   connectionStatus: "idle",
   setConnectionStatus: (status) => set({ connectionStatus: status }),
 
-  
-  audioQueue: [],
-
-  enqueueAudio: (base64Chunk) =>
-    set((state) => ({ audioQueue: [...state.audioQueue, base64Chunk] })),
-
-  dequeueAudio: () =>
-    set((state) => ({ audioQueue: state.audioQueue.slice(1) })),
-
-  
   isRecording: false,
   setIsRecording: (recording) => set({ isRecording: recording }),
 }));
