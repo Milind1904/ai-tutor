@@ -1,10 +1,5 @@
 import axiosClient from "./axiosClient";
-import type { QuizQuestion, QuizSubmitResponse } from "../types";
-
-export interface QuizSubmitPayload {
-  session_id: string;
-  answers: { question: string; user_answer: number; correct_answer: number }[];
-}
+import type { QuizQuestion, QuizSubmitResponse, QuizSubmitRequest } from "../types";
 
 export async function generateQuiz(sessionId: string, numQuestions?: number): Promise<QuizQuestion[]> {
   const params = numQuestions ? { num_questions: numQuestions } : {};
@@ -15,7 +10,7 @@ export async function generateQuiz(sessionId: string, numQuestions?: number): Pr
   return data.questions ?? [];
 }
 
-export async function submitQuiz(payload: QuizSubmitPayload): Promise<QuizSubmitResponse> {
+export async function submitQuiz(payload: QuizSubmitRequest): Promise<QuizSubmitResponse> {
   const { data } = await axiosClient.post<QuizSubmitResponse>("/quiz/submit", payload);
   return data;
 }

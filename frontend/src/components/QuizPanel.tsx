@@ -20,8 +20,8 @@ export default function QuizPanel({ sessionId }: Props) {
     setAnswers({});
     setResults(null);
     try {
-      const questions = await generateQuiz(sessionId);
-      setQuestions(questions);
+      const fetchedQuestions = await generateQuiz(sessionId);
+      setQuestions(fetchedQuestions);
       setPhase("active");
     } catch {
       setErrorMsg("Could not generate quiz. Make sure this session has been processed by the AI.");

@@ -145,6 +145,7 @@ export interface QuizSubmitRequest {
 
 export interface QuizSubmitResponse {
   message: string;
+  user_id: string;
   score: number;
   total: number;
   percentage: number;
