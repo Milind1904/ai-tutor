@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from typing import List
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ quiz_gen = QuizChain()
 @router.get("/generate/{session_id}")
 async def generate_quiz(
     session_id: str,
+    num_questions: int = Query(default=10, ge=1, le=20),
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
@@ -43,7 +44,7 @@ async def generate_quiz(
 
     # 3. Call the AI Orchestrator using the correct ChromaDB key
     try:
-        quiz_data = quiz_gen.generate_quiz(session_id=chroma_session_id, num_questions=10)
+        quiz_data = quiz_gen.generate_quiz(session_id=chroma_session_id, num_questions=num_questions)
         return quiz_data
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI Quiz Generation failed: {str(e)}")

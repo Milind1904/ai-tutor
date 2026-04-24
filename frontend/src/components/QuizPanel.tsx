@@ -1,5 +1,5 @@
 import { useState } from "react";
-import axiosClient from "../api/axiosClient";
+import { generateQuiz, submitQuiz } from "../api/quizApi";
 import type { QuizQuestion, QuizSubmitResponse } from "../types";
 
 interface Props {
@@ -20,10 +20,8 @@ export default function QuizPanel({ sessionId }: Props) {
     setAnswers({});
     setResults(null);
     try {
-      const { data } = await axiosClient.get<{ questions: QuizQuestion[] }>(
-        `/quiz/generate/${sessionId}`
-      );
-      setQuestions(data.questions ?? []);
+      const questions = await generateQuiz(sessionId);
+      setQuestions(questions);
       setPhase("active");
     } catch {
       setErrorMsg("Could not generate quiz. Make sure this session has been processed by the AI.");
@@ -31,7 +29,7 @@ export default function QuizPanel({ sessionId }: Props) {
     }
   }
 
-  async function submitQuiz() {
+  async function handleSubmitQuiz() {
     if (Object.keys(answers).length < questions.length) {
       alert("Please answer all questions before submitting.");
       return;
@@ -46,7 +44,7 @@ export default function QuizPanel({ sessionId }: Props) {
           correct_answer: q.correct_answer,
         })),
       };
-      const { data } = await axiosClient.post<QuizSubmitResponse>("/quiz/submit", payload);
+      const data = await submitQuiz(payload);
       setResults(data);
       setPhase("results");
     } catch {
@@ -202,7 +200,7 @@ export default function QuizPanel({ sessionId }: Props) {
           Quiz — {Object.keys(answers).length}/{questions.length} answered
         </span>
         <button
-          onClick={submitQuiz}
+          onClick={handleSubmitQuiz}
           disabled={phase === "submitting"}
           className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500
             disabled:opacity-50 text-white text-xs font-medium transition-colors"
