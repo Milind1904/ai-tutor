@@ -1,4 +1,5 @@
 
+import toast from "react-hot-toast";
 import type { WsIncomingMessage, WsOutgoingTextMessage } from "../types";
 import { useChatStore } from "../store/chatStore";
 
@@ -45,6 +46,9 @@ export class ChatSocket {
     this.socket.binaryType = "arraybuffer";
 
     this.socket.onopen = () => {
+      if (this.reconnectAttempts > 0) {
+        toast.success("Reconnected!", { id: "ws-reconnect" });
+      }
       this.reconnectAttempts = 0;
       useChatStore.getState().setConnectionStatus("connected");
     };
@@ -143,11 +147,16 @@ export class ChatSocket {
   private handleUnexpectedClose(): void {
     if (this.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
       useChatStore.getState().setConnectionStatus("error");
+      toast.error("Connection lost. Please refresh the page.", {
+        duration: Infinity,
+        id: "ws-error",
+      });
       return;
     }
 
     useChatStore.getState().setConnectionStatus("connecting");
     this.reconnectAttempts++;
+    toast("Reconnecting to AI tutor…", { id: "ws-reconnect", icon: "🔄" });
 
     setTimeout(() => {
       this.connect();

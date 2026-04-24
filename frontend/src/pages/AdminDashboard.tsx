@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAuthStore } from "../store/authStore";
 import {
   getCourses,
@@ -92,7 +93,7 @@ export default function AdminDashboard() {
       setNewDesc("");
       setShowNewCourse(false);
     } catch {
-      alert("Failed to create course. Make sure you're logged in as admin.");
+      toast.error("Failed to create course.");
     } finally {
       setCreating(false);
     }
@@ -121,8 +122,9 @@ export default function AdminDashboard() {
           c.id === courseId ? { ...c, sessions: [...c.sessions, session] } : c
         )
       );
+      toast.success("Video uploaded. AI is processing in background…");
     } catch {
-      alert("Upload failed. Please try again.");
+      toast.error("Upload failed. Please try again.");
     } finally {
       setUploadingFor(null);
       setUploadProgress(0);

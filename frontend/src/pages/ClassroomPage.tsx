@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAuthStore } from "../store/authStore";
 import { useChatStore } from "../store/chatStore";
 import { getSessionById } from "../api/courseApi";
@@ -56,7 +57,8 @@ export default function ClassroomPage() {
             });
           }
         } catch {
-          // History is non-critical — silently skip if it fails
+          // History is non-critical — notify user but continue
+          toast("Could not load previous chat history.", { icon: "ℹ️", duration: 3000 });
         }
 
         const ws = new ChatSocket(s.id, user!.token);
