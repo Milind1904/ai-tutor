@@ -1,4 +1,5 @@
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { generateQuiz, submitQuiz } from "../api/quizApi";
 import type { QuizQuestion, QuizSubmitResponse } from "../types";
 
@@ -31,7 +32,7 @@ export default function QuizPanel({ sessionId }: Props) {
 
   async function handleSubmitQuiz() {
     if (Object.keys(answers).length < questions.length) {
-      alert("Please answer all questions before submitting.");
+      toast.error("Please answer all questions before submitting.");
       return;
     }
     setPhase("submitting");

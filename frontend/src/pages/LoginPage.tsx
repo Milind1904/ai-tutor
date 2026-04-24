@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { login } from "../api/authApi";
@@ -109,7 +110,7 @@ export default function LoginPage() {
                 {/* Placeholder until backend ships SMTP/token-based reset */}
                 <button
                   type="button"
-                  onClick={() => alert("Password reset coming soon. Please contact your administrator.")}
+                  onClick={() => toast('Password reset is coming soon.', { icon: 'ℹ️' })}
                   className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
                 >
                   Forgot password?
