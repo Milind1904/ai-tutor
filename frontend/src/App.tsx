@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "./store/authStore";
 import { getMe } from "./api/authApi";
 import ProtectedRoute from "./components/ProtectedRoute";
+import ErrorBoundary from "./components/ErrorBoundary";
 import LoginPage from "./pages/LoginPage";
 import SignUpPage from "./pages/SignUpPage";
 import ClassroomPage from "./pages/ClassroomPage";
@@ -35,7 +36,7 @@ export default function App() {
       })
       .catch(() => clearUser())
       .finally(() => setLoading(false));
-  }, []);
+  }, [setUser, clearUser, setLoading]);
 
   return (
     <BrowserRouter>
@@ -47,12 +48,26 @@ export default function App() {
         {/* Trainee only */}
         <Route element={<ProtectedRoute allowedRoles={["trainee"]} />}>
           <Route path="/dashboard" element={<TraineeDashboard />} />
-          <Route path="/classroom/:sessionId" element={<ClassroomPage />} />
+          <Route
+            path="/classroom/:sessionId"
+            element={
+              <ErrorBoundary>
+                <ClassroomPage />
+              </ErrorBoundary>
+            }
+          />
         </Route>
 
         {/* Admin only */}
         <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
-          <Route path="/admin/courses" element={<AdminDashboard />} />
+          <Route
+            path="/admin/courses"
+            element={
+              <ErrorBoundary>
+                <AdminDashboard />
+              </ErrorBoundary>
+            }
+          />
           <Route path="/admin/analytics" element={<AdminAnalytics />} />
         </Route>
 
