@@ -33,7 +33,7 @@ function getStrength(password: string): { score: number; label: string; color: s
   if (password.length >= 12) score++;
   if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
   if (/[0-9]/.test(password)) score++;
-  if (/[~`!@#$%^&*()\+=_\-{}\[\]\\|:;"'?/<>,.]/  .test(password)) score++;
+  if (/[~`!@#$%^&*()+=_\-{}[\]\\|:;"'?/<>,.]/  .test(password)) score++;
 
   const map = [
     { label: "", color: "" },
