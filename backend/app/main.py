@@ -6,9 +6,14 @@ from app.core.config import settings
 
 app = FastAPI(title="AI Tutor Backend")
 
+cors_origins = list(dict.fromkeys([
+    settings.FRONTEND_URL,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_URL, "http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

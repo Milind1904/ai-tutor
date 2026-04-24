@@ -1,3 +1,5 @@
+import warnings
+
 from pydantic_settings import BaseSettings
 
 
@@ -13,3 +15,9 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+if settings.SECRET_KEY in ("changeme", "") or len(settings.SECRET_KEY) < 16:
+    warnings.warn(
+        "WARNING: SECRET_KEY is using an insecure default. Set a proper value in backend/.env for production.",
+        stacklevel=2,
+    )
