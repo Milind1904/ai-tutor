@@ -196,7 +196,7 @@ export default function ClassroomPage() {
         {/* Right panel — 40% */}
         <div className="w-2/5 flex flex-col overflow-hidden border-l border-gray-800">
           {rightPanel === "chat" ? (
-            <ChatInterface socket={socket} videoTimestamp={videoTimestamp} />
+            <ChatInterface socket={socket} videoTimestamp={videoTimestamp} sessionId={session.id} />
           ) : (
             <QuizPanel sessionId={session.id} />
           )}

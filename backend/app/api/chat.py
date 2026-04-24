@@ -54,6 +54,21 @@ async def get_chat_history(
     ]
 
 
+@router.delete("/history/{session_id}")
+async def delete_chat_history(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Delete all chat messages for the current user in this session."""
+    db.query(ChatHistory).filter(
+        ChatHistory.session_id == session_id,
+        ChatHistory.user_id == current_user.id,
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"message": "Chat history cleared."}
+
+
 # ── WebSocket: real-time chat ──────────────────────────────────────────────────
 
 @router.websocket("/{session_id}")

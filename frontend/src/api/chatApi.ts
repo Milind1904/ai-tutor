@@ -12,3 +12,7 @@ export async function getChatHistory(sessionId: string): Promise<ChatHistoryEntr
   );
   return data;
 }
+
+export async function deleteChatHistory(sessionId: string): Promise<void> {
+  await axiosClient.delete(`/chat/history/${sessionId}`);
+}

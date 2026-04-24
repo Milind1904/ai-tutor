@@ -3,10 +3,12 @@ import type { ChatSocket } from "../api/chatSocket";
 import { useChatStore } from "../store/chatStore";
 import type { ChatMessage } from "../types";
 import VoiceRecorder from "./VoiceRecorder";
+import { deleteChatHistory } from "../api/chatApi";
 
 interface ChatInterfaceProps {
   socket: ChatSocket | null;
   videoTimestamp: number;
+  sessionId: string;
 }
 
 type BannerConfig = { show: boolean; colorClass: string; text: string };
@@ -72,7 +74,7 @@ function AudioButton({ msg, playingId, onPlay, onStop }: {
 
 // ── Main component ──────────────────────────────────────────────
 
-export default function ChatInterface({ socket, videoTimestamp }: ChatInterfaceProps) {
+export default function ChatInterface({ socket, videoTimestamp, sessionId }: ChatInterfaceProps) {
   const { messages, connectionStatus, addMessage, clearMessages } = useChatStore();
   const [input, setInput] = useState("");
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -192,7 +194,15 @@ export default function ChatInterface({ socket, videoTimestamp }: ChatInterfaceP
         </div>
         {messages.length > 0 && (
           <button
-            onClick={() => { stopAudio(); clearMessages(); }}
+            onClick={async () => {
+              stopAudio();
+              try {
+                await deleteChatHistory(sessionId);
+              } catch {
+                // Non-critical — clear locally even if delete fails
+              }
+              clearMessages();
+            }}
             title="Start a new chat"
             className="text-xs text-gray-500 hover:text-gray-300 transition-colors px-2 py-1
               rounded-lg hover:bg-gray-800"
