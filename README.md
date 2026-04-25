@@ -16,89 +16,83 @@ An AI-powered learning platform where admins upload lecture videos and trainees 
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Axios |
-| Backend | FastAPI (Python 3.11), SQLAlchemy, Alembic |
+| Backend | FastAPI (Python 3.11), SQLAlchemy |
 | Database | PostgreSQL 15 |
 | Vector DB | ChromaDB (local) |
-| AI / LLM | Groq (Llama 3.1), sentence-transformers embeddings |
+| AI / LLM | Groq (Llama 3.3 70B), sentence-transformers embeddings |
 | STT | faster-whisper |
 | TTS | Edge-TTS |
 | Audio | FFmpeg, PyAV |
-| Containers | Docker, Docker Compose |
 
-## Prerequisites
+## Running the Project
 
-- Docker + Docker Compose (recommended), **or** Python 3.11 + Node 20+ for manual setup
-- NVIDIA GPU + NVIDIA Container Toolkit (optional — used for Whisper inference)
+### Prerequisites
+
+- Python 3.11 (conda recommended)
+- Node.js 20+
+- PostgreSQL running locally
 - A [Groq API key](https://console.groq.com)
 
-## Quick Start (Docker)
+### 1. Start PostgreSQL
 
 ```bash
-# 1. Clone
-git clone <repo-url>
-cd ai-tutor
-
-# 2. Configure environment
-cp backend/.env.example backend/.env
-# Edit backend/.env — set SECRET_KEY and GROQ_API_KEY (see Environment Variables)
-
-# 3. Build and start all services
-docker-compose up --build
+sudo systemctl start postgresql
 ```
 
-Services:
-
-| Service | URL |
-|---------|-----|
-| Frontend | http://localhost:5173 |
-| Backend API | http://localhost:8000 |
-| API Docs | http://localhost:8000/docs |
-| PostgreSQL | localhost:5432 |
-
-## Manual Setup
-
-### Backend
+Create the database (first time only):
 
 ```bash
-# Create and activate a conda environment (Python 3.11 recommended)
-conda create -n ai-tutor python=3.11
-conda activate ai-tutor
+sudo -u postgres psql -c "CREATE DATABASE ai_tutor;"
+```
 
-# Install dependencies
-cd backend
-pip install -r requirements.txt
+### 2. Backend — First-time setup
 
-# Fix ChromaDB (run once after first install)
-cd ..
-python scripts/fix_chromadb.py
+Run these once when setting up for the first time:
 
-# Verify AI environment
-python backend/app/ai_engine/tests/check_environment.py
+```bash
+# From repo root
+conda activate ai-backend
 
-# Configure environment
-cp backend/.env.example backend/.env
-# Edit backend/.env
+pip install -r backend/requirements.txt
 
-# Initialize the database
-python backend/init_db.py
+python scripts/fix_chromadb.py           # fixes ChromaDB compatibility
 
-# Create the first admin account
-python backend/create_admin.py
+cp backend/.env.example backend/.env     # then edit backend/.env with your keys
 
-# Start the backend
+python backend/init_db.py                # creates all DB tables`
+
+python backend/create_admin.py           # creates admin@example.com / admin123
+```
+
+### 3. Start the Backend
+
+```bash
+conda activate ai-backend
 cd backend
 python -m uvicorn app.main:app --reload
-# Runs on http://localhost:8000
+# API runs at http://localhost:8000
+# Docs at  http://localhost:8000/docs
 ```
 
-### Frontend
+### 4. Start the Frontend
+
+Open a second terminal:
 
 ```bash
 cd frontend
-npm install
+npm install          # first time only
 npm run dev
-# Runs on http://localhost:5173
+# App runs at http://localhost:5173
 ```
+
+### 5. Log in
+
+| Role | Email | Password |
+|------|-------|----------|
+| Admin | admin@example.com | admin123 |
+| Trainee | register at `/signup` | — |
+
+---
 
 ## Environment Variables
 
@@ -109,6 +103,7 @@ npm run dev
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:postgres@localhost:5432/ai_tutor` |
 | `SECRET_KEY` | JWT signing secret (generate with `openssl rand -hex 32`) | `abc123...` |
 | `GROQ_API_KEY` | Groq API key for LLM and STT | `gsk_...` |
+| `FRONTEND_URL` | CORS allowed origin (change in production) | `http://localhost:5173` |
 
 ### Frontend (`frontend/.env`)
 
@@ -116,6 +111,8 @@ npm run dev
 |----------|-------------|---------|
 | `VITE_API_URL` | Backend REST base URL | `http://127.0.0.1:8000` |
 | `VITE_WS_URL` | Backend WebSocket base URL | `ws://127.0.0.1:8000` |
+
+---
 
 ## User Roles
 
@@ -125,6 +122,8 @@ npm run dev
 | `trainee` | Signup page (`/signup`) | Watch lectures, chat with AI, take quizzes |
 
 > Admin accounts are **never** created through the public API. The `/signup` endpoint always creates `trainee` accounts.
+
+---
 
 ## Architecture
 
@@ -159,7 +158,6 @@ ai-tutor/
 │   │   ├── core/         # Config, JWT security
 │   │   ├── db/           # SQLAlchemy models, session
 │   │   └── services/     # Video service, auth service, AI tasks
-│   ├── alembic/          # Database migrations
 │   ├── init_db.py        # One-time DB initialization
 │   └── create_admin.py   # Admin account creation
 ├── frontend/
@@ -171,49 +169,47 @@ ai-tutor/
 │       └── types/        # TypeScript interfaces (single source of truth)
 ├── brain/wiki/           # Project documentation and plans
 ├── scripts/              # Utility scripts
-└── docker-compose.yml
+└── docker-compose.yml    # For production deployment only
 ```
+
+---
 
 ## Running Tests
 
 ```bash
-# Full AI pipeline test
-python backend/app/ai_engine/tests/test_full_pipeline.py
-
-# Individual component tests
-python -m pytest backend/app/ai_engine/tests/
-
-# Environment verification
+# Environment check
 python backend/app/ai_engine/tests/check_environment.py
 
-# Frontend lint
-cd frontend && npm run lint
+# Full AI pipeline
+python backend/app/ai_engine/tests/test_full_pipeline.py
+
+# Individual components
+python -m pytest backend/app/ai_engine/tests/
+
+# Frontend lint + type check
+cd frontend && npm run lint && npx tsc --noEmit
 ```
 
-## GPU Support
+---
 
-Faster-Whisper uses GPU for inference when available. To enable:
+## Production Deployment (Docker)
 
-1. Install [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)
-2. Uncomment the `deploy` block in `docker-compose.yml`:
+For production only. Not needed for local development.
 
-```yaml
-deploy:
-  resources:
-    reservations:
-      devices:
-        - driver: nvidia
-          count: all
-          capabilities: [gpu]
+```bash
+cp backend/.env.example backend/.env
+# Set SECRET_KEY, GROQ_API_KEY, FRONTEND_URL in backend/.env
+docker-compose up --build
 ```
 
-## Production Notes
+GPU support: uncomment the `deploy` block in `docker-compose.yml` after installing [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html).
 
-- Set `VITE_API_URL` and `VITE_WS_URL` to your production domain
-- Use `wss://` (not `ws://`) for WebSocket connections over HTTPS
-- Replace `SECRET_KEY` with a cryptographically random value
-- Update CORS origins in `backend/app/main.py` to your production frontend URL
-- Run behind an NGINX reverse proxy with TLS termination
+Production checklist:
+- Set `VITE_API_URL` / `VITE_WS_URL` to your domain
+- Use `wss://` for WebSocket over HTTPS
+- Run behind NGINX with TLS termination
+
+---
 
 ## License
 

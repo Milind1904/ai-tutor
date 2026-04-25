@@ -7,6 +7,7 @@ import {
   createCourse,
   getSessionsByCourse,
   createSession,
+  deleteSession,
   uploadVideo,
 } from "../api/courseApi";
 import type { Course, Session } from "../types";
@@ -34,15 +35,52 @@ export default function AdminDashboard() {
   const [newDesc, setNewDesc] = useState("");
   const [creating, setCreating] = useState(false);
 
-  // Upload state: one upload at a time, keyed by courseId
+  // Upload state
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadCourseIdRef = useRef<string | null>(null);
 
+  // Delete state: set of session IDs currently being deleted
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+
+  // Polling: interval ref, keyed per courseId → intervalId
+  const pollIntervalsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+
   useEffect(() => {
     load();
+    const intervals = pollIntervalsRef.current;
+    return () => {
+      intervals.forEach((id) => clearInterval(id));
+    };
   }, []);
+
+  // Start/stop polling whenever courses state changes
+  useEffect(() => {
+    courses.forEach((course) => {
+      const hasProcessing = course.sessions.some((s) => !s.transcript_text_id);
+      const alreadyPolling = pollIntervalsRef.current.has(course.id);
+
+      if (hasProcessing && !alreadyPolling) {
+        const intervalId = setInterval(() => refreshCourseSessions(course.id), 5000);
+        pollIntervalsRef.current.set(course.id, intervalId);
+      } else if (!hasProcessing && alreadyPolling) {
+        clearInterval(pollIntervalsRef.current.get(course.id)!);
+        pollIntervalsRef.current.delete(course.id);
+      }
+    });
+  }, [courses]);
+
+  async function refreshCourseSessions(courseId: string) {
+    try {
+      const sessions = await getSessionsByCourse(courseId);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === courseId ? { ...c, sessions } : c))
+      );
+    } catch {
+      // silent — polling, not critical
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -56,7 +94,6 @@ export default function AdminDashboard() {
       }));
       setCourses(withSessions);
 
-      // Load sessions for each course in parallel
       await Promise.all(
         withSessions.map(async (course) => {
           try {
@@ -108,14 +145,13 @@ export default function AdminDashboard() {
     const file = e.target.files?.[0];
     const courseId = uploadCourseIdRef.current;
     if (!file || !courseId) return;
-    e.target.value = ""; // reset so same file can be re-selected
+    e.target.value = "";
 
     setUploadingFor(courseId);
     setUploadProgress(0);
 
     try {
       const result = await uploadVideo(file, setUploadProgress);
-      // Auto-create session linking video to course
       const session = await createSession(courseId, result.video_s3_key);
       setCourses((prev) =>
         prev.map((c) =>
@@ -128,6 +164,31 @@ export default function AdminDashboard() {
     } finally {
       setUploadingFor(null);
       setUploadProgress(0);
+    }
+  }
+
+  async function handleDeleteSession(courseId: string, sessionId: string, index: number) {
+    if (!window.confirm(`Delete Session ${index + 1}? This cannot be undone.`)) return;
+
+    setDeletingIds((prev) => new Set(prev).add(sessionId));
+    try {
+      await deleteSession(sessionId);
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.id === courseId
+            ? { ...c, sessions: c.sessions.filter((s) => s.id !== sessionId) }
+            : c
+        )
+      );
+      toast.success("Session deleted.");
+    } catch {
+      toast.error("Could not delete session.");
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(sessionId);
+        return next;
+      });
     }
   }
 
@@ -340,15 +401,42 @@ export default function AdminDashboard() {
                       <span className="text-xs text-gray-500 font-mono truncate max-w-48">
                         {session.video_s3_key}
                       </span>
+
+                      {/* Status badge */}
                       {session.transcript_text_id ? (
                         <span className="text-xs text-green-400 bg-green-400/10 px-2 py-0.5 rounded-full shrink-0">
                           Ready
                         </span>
                       ) : (
-                        <span className="text-xs text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded-full shrink-0">
+                        <span className="flex items-center gap-1 text-xs text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded-full shrink-0">
+                          <svg className="w-3 h-3 animate-spin" viewBox="0 0 24 24" fill="none">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                          </svg>
                           Processing
                         </span>
                       )}
+
+                      {/* Delete button */}
+                      <button
+                        onClick={() => handleDeleteSession(course.id, session.id, i)}
+                        disabled={deletingIds.has(session.id)}
+                        title="Delete session"
+                        className="shrink-0 p-1 rounded text-gray-600 hover:text-red-400
+                          hover:bg-red-400/10 transition-colors disabled:opacity-40"
+                      >
+                        {deletingIds.has(session.id) ? (
+                          <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                          </svg>
+                        ) : (
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        )}
+                      </button>
                     </div>
                   ))}
                 </div>

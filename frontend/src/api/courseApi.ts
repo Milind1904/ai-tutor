@@ -48,6 +48,10 @@ export async function getSessionById(sessionId: string): Promise<Session> {
   return data;
 }
 
+export async function deleteSession(sessionId: string): Promise<void> {
+  await axiosClient.delete(`/sessions/${sessionId}`);
+}
+
 // Swagger shows {filename} not {video_s3_key} — same value, different name in backend
 export function getVideoStreamUrl(videoS3Key: string): string {
   return `http://127.0.0.1:8000/admin/stream/${videoS3Key}`;

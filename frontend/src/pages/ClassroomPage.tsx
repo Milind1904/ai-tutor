@@ -28,12 +28,14 @@ export default function ClassroomPage() {
   const { clearMessages, addMessage } = useChatStore();
 
   const socketRef = useRef<ChatSocket | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [socket, setSocket] = useState<ChatSocket | null>(null);
   const [videoTimestamp, setVideoTimestamp] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [rightPanel, setRightPanel] = useState<"chat" | "quiz">("chat");
+  const [notReady, setNotReady] = useState(false);
 
   useEffect(() => {
     if (!sessionId || !user) return;
@@ -45,26 +47,15 @@ export default function ClassroomPage() {
         const s = await getSessionById(sessionId!);
         setSession(s);
 
-        // Restore previous chat history for this session
-        try {
-          const history = await getChatHistory(s.id);
-          for (const entry of history) {
-            addMessage({
-              id: crypto.randomUUID(),
-              role: entry.sender,
-              text: entry.message_content,
-              timestamp: entry.timestamp ? new Date(entry.timestamp) : new Date(),
-            });
-          }
-        } catch {
-          // History is non-critical — notify user but continue
-          toast("Could not load previous chat history.", { icon: "ℹ️", duration: 3000 });
+        // If pipeline hasn't finished, show waiting screen and start polling
+        if (!s.transcript_text_id) {
+          setNotReady(true);
+          setIsLoading(false);
+          startPolling();
+          return;
         }
 
-        const ws = new ChatSocket(s.id, user!.token);
-        socketRef.current = ws;
-        setSocket(ws);
-        ws.connect();
+        await connectClassroom(s);
       } catch {
         setFetchError(
           "Could not load this session. It may have been removed or you may not have access."
@@ -74,11 +65,55 @@ export default function ClassroomPage() {
       }
     }
 
+    function startPolling() {
+      pollRef.current = setInterval(async () => {
+        try {
+          const s = await getSessionById(sessionId!);
+          setSession(s);
+          if (s.transcript_text_id) {
+            clearInterval(pollRef.current!);
+            pollRef.current = null;
+            setNotReady(false);
+            setIsLoading(true);
+            await connectClassroom(s);
+            setIsLoading(false);
+          }
+        } catch {
+          // keep polling
+        }
+      }, 10_000);
+    }
+
+    async function connectClassroom(s: Session) {
+      try {
+        const history = await getChatHistory(s.id);
+        for (const entry of history) {
+          addMessage({
+            id: crypto.randomUUID(),
+            role: entry.sender,
+            text: entry.message_content,
+            timestamp: entry.timestamp ? new Date(entry.timestamp) : new Date(),
+          });
+        }
+      } catch {
+        toast("Could not load previous chat history.", { icon: "ℹ️", duration: 3000 });
+      }
+
+      const ws = new ChatSocket(s.id, user!.token);
+      socketRef.current = ws;
+      setSocket(ws);
+      ws.connect();
+    }
+
     init();
 
     return () => {
       socketRef.current?.disconnect();
       socketRef.current = null;
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
       clearMessages();
     };
   }, [sessionId, user, clearMessages, addMessage]);
@@ -93,6 +128,30 @@ export default function ClassroomPage() {
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
           </svg>
           <p className="text-gray-400 text-sm">Loading session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Not ready (still processing) ──────────────────────
+  if (notReady) {
+    return (
+      <div className="min-h-screen bg-gray-950 flex items-center justify-center px-4">
+        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 max-w-md w-full text-center">
+          <div className="w-12 h-12 rounded-2xl bg-yellow-500/10 flex items-center justify-center mx-auto mb-4">
+            <svg className="w-6 h-6 text-yellow-400 animate-spin" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            </svg>
+          </div>
+          <h2 className="text-white font-semibold mb-2">Session is Being Processed</h2>
+          <p className="text-gray-400 text-sm mb-2">
+            The AI is transcribing and indexing this lecture. This page will
+            automatically update when it's ready.
+          </p>
+          <p className="text-gray-600 text-xs">
+            Large videos can take 15–30 minutes. Checking every 10 seconds…
+          </p>
         </div>
       </div>
     );

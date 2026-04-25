@@ -22,6 +22,10 @@ app.add_middleware(
 # --- Application Startup Event ---
 @app.on_event("startup")
 async def startup_event():
+    from app.database.base import engine, Base
+    from app.db import models  # ensure all models are registered
+    Base.metadata.create_all(bind=engine)
+
     print("🚀 Starting server and preloading AI Models into memory...")
     try:
         from app.ai_engine.voice.stt import preload_model

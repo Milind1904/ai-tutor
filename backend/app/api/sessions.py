@@ -1,5 +1,7 @@
+import os
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session as DBSession
 from typing import List
 
@@ -7,6 +9,8 @@ from app.database.base import get_db
 from app.db import models
 from app.schemas import session as session_schemas
 from app.api.deps import get_current_user
+
+UPLOAD_DIR = "uploads/videos"
 
 router = APIRouter()
 
@@ -70,12 +74,68 @@ def get_session_by_id(
     current_user: models.User = Depends(get_current_user)
 ):
     """
-    Fetches a single session by its ID. 
+    Fetches a single session by its ID.
     Crucial for direct URL access and bookmarking on the frontend.
     """
     session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
-    
+
     if not session_record:
         raise HTTPException(status_code=404, detail="Session not found")
-        
+
     return session_record
+
+
+@router.delete("/{session_id}", status_code=204)
+def delete_session(
+    session_id: uuid.UUID,
+    db: DBSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Delete a session and all associated data (admin only).
+    Removes: ChromaDB embeddings, video files on disk, chat history,
+    test results, and the session row itself.
+    """
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+
+    session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
+    if not session_record:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    chroma_key = (
+        session_record.video_s3_key.split(".")[0]
+        if session_record.video_s3_key
+        else None
+    )
+
+    # 1. Delete ChromaDB embeddings
+    if chroma_key:
+        try:
+            import chromadb
+            client = chromadb.PersistentClient(path="./chroma_data")
+            col = client.get_collection("lecture_transcripts")
+            ids = col.get(where={"session_id": chroma_key})["ids"]
+            if ids:
+                col.delete(ids=ids)
+        except Exception:
+            pass  # Collection may not exist yet; not fatal
+
+    # 2. Delete video files from disk
+    if session_record.video_s3_key:
+        for ext in [session_record.video_s3_key, session_record.video_s3_key.rsplit(".", 1)[0] + ".wav"]:
+            path = os.path.join(UPLOAD_DIR, ext if "." in ext else ext)
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+
+    # 3. Delete dependent rows
+    db.query(models.ChatHistory).filter(models.ChatHistory.session_id == session_id).delete(synchronize_session=False)
+    db.query(models.TestResult).filter(models.TestResult.session_id == session_id).delete(synchronize_session=False)
+
+    # 4. Delete session row
+    db.delete(session_record)
+    db.commit()
+
+    return Response(status_code=204)

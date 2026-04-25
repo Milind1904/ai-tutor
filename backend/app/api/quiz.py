@@ -35,7 +35,11 @@ async def generate_quiz(
     if not session_record:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    # 2. Derive the ChromaDB key (filename UUID without extension) — same logic as chat.py
+    # 2. Guard: block quiz generation until pipeline has completed
+    if not session_record.transcript_text_id:
+        raise HTTPException(status_code=423, detail="Session is still processing. Try again once it is ready.")
+
+    # 3. Derive the ChromaDB key (filename UUID without extension) — same logic as chat.py
     chroma_session_id = (
         session_record.video_s3_key.split(".")[0]
         if session_record.video_s3_key
