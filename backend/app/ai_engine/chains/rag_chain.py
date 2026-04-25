@@ -29,10 +29,10 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Configuration
-DEFAULT_MODEL = "llama-3.1-8b-instant"  # From Week 1
-DEFAULT_TEMPERATURE = 0.3  # Lower = more factual
-DEFAULT_MAX_TOKENS = 500
-DEFAULT_N_RESULTS = 3  # Chunks to retrieve
+DEFAULT_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_TEMPERATURE = 0.4  # Balanced: factual but enough flexibility for formatting decisions
+DEFAULT_MAX_TOKENS = 1000
+DEFAULT_N_RESULTS = 5  # Chunks to retrieve
 
 
 class RAGChain:
@@ -106,11 +106,11 @@ class RAGChain:
         
         if results:
             avg_distance = sum(r['distance'] for r in results) / len(results)
-            logger.info(f"Average relevance score: {avg_distance:.4f}")
-        
+            logger.info(f"Average relevance score: {avg_distance:.4f} (best: {results[0]['distance']:.4f})")
+
         # Format context with timestamps
         context = format_context_with_timestamps(results)
-        
+
         return results, context
     
     def generate_answer(

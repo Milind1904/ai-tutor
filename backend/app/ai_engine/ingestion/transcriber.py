@@ -77,17 +77,21 @@ def transcribe_audio(
     logger.info(f"Model: {model_size} on {device} ({compute_type})")
     
     try:
-        # Load model (cached after first run)
+        # Reuse the preloaded singleton to avoid loading a second model on GPU
         logger.info("Loading Whisper model...")
         start_load = time.time()
-        
-        model = WhisperModel(
-            model_size,
-            device=device,
-            compute_type=compute_type,
-            download_root="./models"
-        )
-        
+
+        try:
+            from app.ai_engine.voice.stt import get_model
+            model = get_model(model_size, device, compute_type)
+        except Exception:
+            model = WhisperModel(
+                model_size,
+                device=device,
+                compute_type=compute_type,
+                download_root="./models"
+            )
+
         load_time = time.time() - start_load
         logger.info(f"Model loaded in {load_time:.2f}s")
         

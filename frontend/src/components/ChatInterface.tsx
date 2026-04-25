@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { ChatSocket } from "../api/chatSocket";
 import { useChatStore } from "../store/chatStore";
 import type { ChatMessage } from "../types";
@@ -237,20 +241,87 @@ export default function ChatInterface({ socket, videoTimestamp, sessionId }: Cha
                     : "bg-gray-800 text-gray-100 rounded-tl-sm"
                 }`}
               >
-                <p className="whitespace-pre-wrap break-words">
-                  {msg.text}
-                  {msg.isStreaming && (
-                    <span className="inline-block w-0.5 h-3.5 bg-current ml-0.5 align-middle animate-pulse" />
-                  )}
-                  {msg.role === "ai" && (
+                {msg.role === "user" ? (
+                  <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                ) : (
+                  <div className="prose-chat break-words">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        p: ({ children }) => <p className="mb-1.5 last:mb-0">{children}</p>,
+                        strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                        em: ({ children }) => <em className="italic text-gray-300">{children}</em>,
+                        ul: ({ children }) => <ul className="list-disc list-outside space-y-0.5 my-1.5 pl-4">{children}</ul>,
+                        ol: ({ children }) => <ol className="list-decimal list-outside space-y-0.5 my-1.5 pl-4">{children}</ol>,
+                        li: ({ children }) => <li className="text-gray-200 pl-0.5">{children}</li>,
+                        h2: ({ children }) => <h2 className="font-semibold text-white text-sm mt-2 mb-1">{children}</h2>,
+                        h3: ({ children }) => <h3 className="font-semibold text-gray-200 text-sm mt-1.5 mb-0.5">{children}</h3>,
+                        // pre is rendered by the code component — pass through transparently
+                        pre: ({ children }) => <>{children}</>,
+                        code: ({ className, children }) => {
+                          const match = /language-(\w+)/.exec(className || "");
+                          const content = String(children);
+                          // Block code: has language tag OR multi-line (fenced without lang)
+                          if (match) {
+                            return (
+                              <div className="my-2.5 rounded-lg overflow-hidden border border-gray-700 text-left">
+                                <div className="flex items-center gap-2 px-4 py-2 bg-gray-900 border-b border-gray-700">
+                                  <div className="flex gap-1.5">
+                                    <div className="w-2 h-2 rounded-full bg-red-500/60" />
+                                    <div className="w-2 h-2 rounded-full bg-yellow-500/60" />
+                                    <div className="w-2 h-2 rounded-full bg-green-500/60" />
+                                  </div>
+                                  <span className="text-xs text-gray-500 font-mono">{match[1]}</span>
+                                </div>
+                                <SyntaxHighlighter
+                                  language={match[1]}
+                                  style={vscDarkPlus}
+                                  customStyle={{ margin: 0, borderRadius: 0, padding: "1rem", fontSize: "0.72rem", lineHeight: "1.6", background: "#0d1117" }}
+                                  PreTag="div"
+                                >
+                                  {content.replace(/\n$/, "")}
+                                </SyntaxHighlighter>
+                              </div>
+                            );
+                          }
+                          if (content.includes("\n")) {
+                            return (
+                              <div className="my-2.5 rounded-lg overflow-hidden border border-gray-700">
+                                <pre className="bg-[#0d1117] p-4 overflow-x-auto text-xs font-mono text-gray-300 leading-relaxed">
+                                  {children}
+                                </pre>
+                              </div>
+                            );
+                          }
+                          // Inline code
+                          return <code className="bg-gray-700 text-indigo-300 px-1 py-0.5 rounded text-xs font-mono">{children}</code>;
+                        },
+                        blockquote: ({ children }) => <blockquote className="border-l-2 border-indigo-500 pl-2 text-gray-400 my-1">{children}</blockquote>,
+                        table: ({ children }) => (
+                          <div className="overflow-x-auto my-2">
+                            <table className="w-full text-xs border-collapse">{children}</table>
+                          </div>
+                        ),
+                        thead: ({ children }) => <thead>{children}</thead>,
+                        tbody: ({ children }) => <tbody>{children}</tbody>,
+                        tr: ({ children }) => <tr className="border-b border-gray-700">{children}</tr>,
+                        th: ({ children }) => <th className="text-left font-semibold text-white py-1.5 pr-3 whitespace-nowrap">{children}</th>,
+                        td: ({ children }) => <td className="text-gray-300 py-1.5 pr-3 align-top">{children}</td>,
+                      }}
+                    >
+                      {msg.text}
+                    </ReactMarkdown>
+                    {msg.isStreaming && (
+                      <span className="inline-block w-0.5 h-3.5 bg-current ml-0.5 align-middle animate-pulse" />
+                    )}
                     <AudioButton
                       msg={msg}
                       playingId={playingId}
                       onPlay={handlePlay}
                       onStop={handleStop}
                     />
-                  )}
-                </p>
+                  </div>
+                )}
                 <p className={`text-xs mt-1 ${msg.role === "user" ? "text-indigo-300" : "text-gray-500"}`}>
                   {msg.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </p>

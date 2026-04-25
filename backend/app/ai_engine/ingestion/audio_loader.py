@@ -81,20 +81,20 @@ def extract_audio(
         
         # Collect audio frames
         audio_frames = []
-        
+        resampler = av.AudioResampler(
+            format='s16',
+            layout='mono' if channels == 1 else 'stereo',
+            rate=sample_rate
+        )
+
         for frame in container.decode(audio=0):
-            # Resample to target rate and convert to mono if needed
-            resampler = av.AudioResampler(
-                format='s16',
-                layout='mono' if channels == 1 else 'stereo',
-                rate=sample_rate
-            )
-            
-            resampled_frames = resampler.resample(frame)
-            
-            for resampled_frame in resampled_frames:
+            for resampled_frame in resampler.resample(frame):
                 audio_frames.append(resampled_frame.to_ndarray())
-        
+
+        # Flush resampler buffer
+        for resampled_frame in resampler.resample(None):
+            audio_frames.append(resampled_frame.to_ndarray())
+
         container.close()
         
         if not audio_frames:
