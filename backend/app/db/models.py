@@ -23,10 +23,11 @@ class Course(Base):
 
 class Session(Base):
     __tablename__ = "sessions"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True) 
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
     course_id = Column(UUID(as_uuid=True), ForeignKey("courses.id"))
     video_s3_key = Column(String)
     transcript_text_id = Column(String)
+    title = Column(String, nullable=True)
 
 class ChatHistory(Base):
     __tablename__ = "chat_history"

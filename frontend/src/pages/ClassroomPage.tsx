@@ -205,7 +205,7 @@ export default function ClassroomPage() {
 
         <div className="h-4 w-px bg-gray-700 flex-shrink-0" />
 
-        <span className="text-sm text-gray-400 truncate min-w-0">Session</span>
+        <span className="text-sm text-gray-400 truncate min-w-0">{session.title || "Session"}</span>
 
         {/* Panel toggle */}
         <div className="ml-auto flex-shrink-0 flex items-center gap-1 bg-gray-800 rounded-lg p-1">
@@ -242,18 +242,18 @@ export default function ClassroomPage() {
       </header>
 
       {/* Split-screen body */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden flex-col md:flex-row">
 
-        {/* Video panel — 60% */}
-        <div className="w-3/5 flex-shrink-0 bg-black">
+        {/* Video panel — full width on mobile, 60% on md+ */}
+        <div className="w-full md:w-3/5 flex-shrink-0 bg-black">
           <VideoPlayer
             videoS3Key={session.video_s3_key}
             onTimeUpdate={setVideoTimestamp}
           />
         </div>
 
-        {/* Right panel — 40% */}
-        <div className="w-2/5 flex flex-col overflow-hidden border-l border-gray-800">
+        {/* Right panel — full width on mobile, 40% on md+ */}
+        <div className="w-full md:w-2/5 flex flex-col overflow-hidden border-t md:border-t-0 md:border-l border-gray-800">
           {rightPanel === "chat" ? (
             <ChatInterface socket={socket} videoTimestamp={videoTimestamp} sessionId={session.id} />
           ) : (

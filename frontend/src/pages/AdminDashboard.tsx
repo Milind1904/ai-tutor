@@ -152,7 +152,8 @@ export default function AdminDashboard() {
 
     try {
       const result = await uploadVideo(file, setUploadProgress);
-      const session = await createSession(courseId, result.video_s3_key);
+      const title = file.name.replace(/\.[^/.]+$/, ""); // filename without extension
+      const session = await createSession(courseId, result.video_s3_key, title);
       setCourses((prev) =>
         prev.map((c) =>
           c.id === courseId ? { ...c, sessions: [...c.sessions, session] } : c
@@ -397,7 +398,7 @@ export default function AdminDashboard() {
                         flex items-center justify-center text-xs font-medium shrink-0">
                         {i + 1}
                       </div>
-                      <span className="text-sm text-white flex-1">Session {i + 1}</span>
+                      <span className="text-sm text-white flex-1">{session.title || `Session ${i + 1}`}</span>
                       <span className="text-xs text-gray-500 font-mono truncate max-w-48">
                         {session.video_s3_key}
                       </span>

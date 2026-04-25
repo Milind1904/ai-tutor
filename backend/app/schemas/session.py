@@ -20,6 +20,7 @@ class SessionResponse(BaseModel):
     course_id: UUID
     video_s3_key: Optional[str] = None
     transcript_text_id: Optional[str] = None
+    title: Optional[str] = None
 
     class Config:
         from_attributes = True

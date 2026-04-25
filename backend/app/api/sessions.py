@@ -39,9 +39,8 @@ def create_session(
     new_session = models.Session(
         id=uuid.uuid4(),
         course_id=session_in.course_id,
-        # Map the incoming video_url to the DB's video_s3_key column
-        video_s3_key=getattr(session_in, 'video_url', 'sample.mp4') 
-        # We completely removed title and description here
+        video_s3_key=getattr(session_in, 'video_url', 'sample.mp4'),
+        title=session_in.title if session_in.title else None,
     )
     db.add(new_session)
     db.commit()
@@ -51,7 +50,8 @@ def create_session(
     return {
         "id": str(new_session.id),
         "course_id": str(new_session.course_id),
-        "video_s3_key": new_session.video_s3_key
+        "video_s3_key": new_session.video_s3_key,
+        "title": new_session.title,
     }
 
 @router.get("/course/{course_id}", response_model=List[session_schemas.SessionResponse])

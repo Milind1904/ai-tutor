@@ -69,7 +69,8 @@ export interface Session {
   id: string;
   course_id: string;
   video_s3_key: string;
-  transcript_text_id?: string; // Optional — only present if transcript has been generated
+  transcript_text_id?: string;
+  title?: string;
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -35,10 +35,11 @@ export async function getSessionsByCourse(courseId: string): Promise<Session[]> 
   return data;
 }
 
-export async function createSession(courseId: string, videoS3Key: string): Promise<Session> {
+export async function createSession(courseId: string, videoS3Key: string, title?: string): Promise<Session> {
   const { data } = await axiosClient.post<Session>("/sessions/", {
     course_id: courseId,
     video_url: videoS3Key,
+    ...(title ? { title } : {}),
   });
   return data;
 }

@@ -38,7 +38,11 @@ export class ChatSocket {
   // ─────────────────────────────────────────────────────────
 
   connect(): void { // Opens the WebSocket connection. JWT is passed as a query param.
-    const url = `${WS_BASE_URL}/chat/${this.sessionId}?token=${this.token}`; 
+    const url = `${WS_BASE_URL}/chat/${this.sessionId}?token=${this.token}`;
+
+    if (location.protocol === 'https:' && !WS_BASE_URL.startsWith('wss:')) {
+      console.warn('[ChatSocket] Page is HTTPS but VITE_WS_URL uses ws:// — connection will fail. Set VITE_WS_URL=wss://...');
+    }
 
     useChatStore.getState().setConnectionStatus("connecting");
 
