@@ -79,7 +79,7 @@ class QuizAttempt(Base):
     __tablename__ = "quiz_attempts"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
     session_id = Column(UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=False, index=True)
-    trainee_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    trainee_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
     questions = Column(JSONB, nullable=False)
     answers = Column(JSONB, nullable=False)
     score = Column(Integer, nullable=False)

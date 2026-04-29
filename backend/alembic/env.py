@@ -12,9 +12,6 @@ sys.path.append(os.getcwd())
 # 2. Load environment variables
 load_dotenv()
 
-# 3. Import your models so Alembic can see them
-from app.db.models import *
-from app.database.base import Base
 config = context.config
 
 # 4. Overwrite the database URL with the one from .env
