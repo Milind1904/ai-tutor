@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 # Import your Base and the specific models we just perfected
 from app.database.base import Base
-from app.db.models import User, Course, Session, ChatHistory, TestResult, YouTubeSession
+from app.db.models import User, Course, Session, ChatHistory, TestResult, YouTubeSession, Document, QuizAttempt
 
 target_metadata = Base.metadata
 
