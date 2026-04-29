@@ -107,7 +107,8 @@ export interface WsOutgoingTextMessage {
 export type WsIncomingMessage =
   | { type: "audio_response"; text: string; audio_chunk: string }
   | { type: "text_done" }
-  | { type: "done" };
+  | { type: "done" }
+  | { type: "transcript"; text: string };
 
 export type WsConnectionStatus =
   | "idle"
@@ -150,6 +151,24 @@ export interface QuizSubmitResponse {
   score: number;
   total: number;
   percentage: number;
+}
+
+// ─────────────────────────────────────────────────────────────
+// YOUTUBE
+// ─────────────────────────────────────────────────────────────
+
+export interface YouTubeSession {
+  id: string;
+  youtube_url: string;
+  video_id: string;
+  title?: string;
+  status: "processing" | "ready" | "failed";
+  transcript_text_id?: string;
+  created_at?: string;
+}
+
+export interface YouTubeCreateRequest {
+  url: string;
 }
 
 // ─────────────────────────────────────────────────────────────

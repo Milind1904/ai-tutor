@@ -16,3 +16,10 @@ export async function getChatHistory(sessionId: string): Promise<ChatHistoryEntr
 export async function deleteChatHistory(sessionId: string): Promise<void> {
   await axiosClient.delete(`/chat/history/${sessionId}`);
 }
+
+export async function getYouTubeChatHistory(youtubeSessionId: string): Promise<ChatHistoryEntry[]> {
+  const { data } = await axiosClient.get<ChatHistoryEntry[]>(
+    `/youtube/history/${youtubeSessionId}`
+  );
+  return data;
+}

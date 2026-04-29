@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { getCourses, getSessionsByCourse } from "../api/courseApi";
 import type { Course, Session } from "../types";
@@ -47,6 +47,15 @@ export default function TraineeDashboard() {
           <span className="font-semibold text-lg">AI Tutor</span>
         </div>
         <div className="flex items-center gap-4">
+          <Link
+            to="/youtube"
+            className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors"
+          >
+            <svg className="w-4 h-4 text-red-500" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-2.75 12.66 12.66 0 0 0-8.45 0A4.83 4.83 0 0 1 3.6 6.69 46.58 46.58 0 0 0 3 12a46.58 46.58 0 0 0 .6 5.31 4.83 4.83 0 0 1 3.77 2.75 12.66 12.66 0 0 0 8.45 0 4.83 4.83 0 0 1 3.77-2.75A46.58 46.58 0 0 0 21 12a46.58 46.58 0 0 0-.41-5.31zM9.75 15.02V8.98L15.5 12z" />
+            </svg>
+            YouTube
+          </Link>
           <span className="text-sm text-gray-400">{user?.email}</span>
           <button
             onClick={() => { clearUser(); navigate("/login", { replace: true }); }}

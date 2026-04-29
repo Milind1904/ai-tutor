@@ -1,15 +1,19 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { generateQuiz, submitQuiz } from "../api/quizApi";
-import type { QuizQuestion, QuizSubmitResponse } from "../types";
+import type { QuizQuestion, QuizSubmitResponse, QuizSubmitRequest } from "../types";
 
 interface Props {
   sessionId: string;
+  generateFn?: (sessionId: string) => Promise<QuizQuestion[]>;
+  submitFn?: (payload: QuizSubmitRequest) => Promise<QuizSubmitResponse>;
 }
 
 type Phase = "idle" | "loading" | "active" | "submitting" | "results" | "error";
 
-export default function QuizPanel({ sessionId }: Props) {
+export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
+  const doGenerate = generateFn ?? generateQuiz;
+  const doSubmit = submitFn ?? submitQuiz;
   const [phase, setPhase] = useState<Phase>("idle");
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -21,7 +25,7 @@ export default function QuizPanel({ sessionId }: Props) {
     setAnswers({});
     setResults(null);
     try {
-      const fetchedQuestions = await generateQuiz(sessionId);
+      const fetchedQuestions = await doGenerate(sessionId);
       setQuestions(fetchedQuestions);
       setPhase("active");
     } catch {
@@ -45,7 +49,7 @@ export default function QuizPanel({ sessionId }: Props) {
           correct_answer: q.correct_answer,
         })),
       };
-      const data = await submitQuiz(payload);
+      const data = await doSubmit(payload);
       setResults(data);
       setPhase("results");
     } catch {

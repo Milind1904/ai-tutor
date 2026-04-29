@@ -11,6 +11,8 @@ import ClassroomPage from "./pages/ClassroomPage";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import TraineeDashboard from "./pages/TraineeDashboard";
+import YouTubeDashboard from "./pages/YouTubeDashboard";
+import YouTubePage from "./pages/YouTubePage";
 
 export default function App() {
   const { setUser, clearUser, setLoading } = useAuthStore();
@@ -53,6 +55,15 @@ export default function App() {
             element={
               <ErrorBoundary>
                 <ClassroomPage />
+              </ErrorBoundary>
+            }
+          />
+          <Route path="/youtube" element={<YouTubeDashboard />} />
+          <Route
+            path="/youtube/:sessionId"
+            element={
+              <ErrorBoundary>
+                <YouTubePage />
               </ErrorBoundary>
             }
           />

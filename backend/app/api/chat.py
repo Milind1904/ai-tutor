@@ -1,40 +1,19 @@
 import json
 import re
-import base64
 import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
 from sqlalchemy.orm import Session
 
 from app.ai_engine.chains.rag_chain import RAGChain
 from app.ai_engine.voice.stt import transcribe_audio_stream
-from app.ai_engine.voice.tts import text_to_speech_stream
 from app.db import models as db_models
 from app.db.models import ChatHistory
+from app.api.utils import strip_markdown, tts_or_empty
 
 from app.api.deps import get_current_user, get_db
 
 router = APIRouter()
 rag_engine = RAGChain()
-
-
-def _strip_markdown(text: str) -> str:
-    """Remove markdown formatting so TTS speaks clean prose."""
-    text = re.sub(r'^#{1,6}\s+', '', text, flags=re.MULTILINE)
-    text = re.sub(r'\*{1,2}([^*]+)\*{1,2}', r'\1', text)
-    text = re.sub(r'`([^`]+)`', r'\1', text)
-    text = re.sub(r'^[-*+]\s+', '', text, flags=re.MULTILINE)
-    text = re.sub(r'^\d+\.\s+', '', text, flags=re.MULTILINE)
-    return text.strip()
-
-
-async def _tts_or_empty(sentence: str) -> str:
-    """Generate TTS for a sentence and return base64, or '' on failure."""
-    try:
-        audio_bytes = await text_to_speech_stream(sentence)
-        return base64.b64encode(audio_bytes).decode("utf-8") if audio_bytes else ""
-    except Exception as tts_err:
-        print(f"⚠️ TTS Error: {tts_err}")
-        return ""
 
 
 # ── HTTP: chat history ─────────────────────────────────────────────────────────
@@ -92,15 +71,12 @@ async def websocket_chat(
     try:
         user = get_current_user(token=token, db=db)
     except Exception as e:
-        print(f"⚠️ WebSocket Auth Failed: {e}")
+        print(f"WebSocket Auth Failed: {e}")
         await websocket.close(code=1008)
         return
 
     await websocket.accept()
 
-    # Derive the ChromaDB session ID from the video filename stored on the session row.
-    # The AI pipeline stores embeddings under  video_s3_key.split(".")[0]  (filename without
-    # extension), which is different from the database session UUID in the URL.
     session_record = db.query(db_models.Session).filter(
         db_models.Session.id == session_id
     ).first()
@@ -109,7 +85,7 @@ async def websocket_chat(
         return
 
     chroma_session_id = session_record.video_s3_key.split(".")[0]
-    print(f"🔗 User {user.id} | DB session {session_id} | ChromaDB key {chroma_session_id}")
+    print(f"User {user.id} | DB session {session_id} | ChromaDB key {chroma_session_id}")
 
     try:
         while True:
@@ -125,6 +101,7 @@ async def websocket_chat(
                     clean = raw_text.strip()
                     if clean not in ("", ".", "...", " ."):
                         user_text = clean
+                        await websocket.send_json({"type": "transcript", "text": user_text})
 
             elif "text" in message:
                 raw = message["text"].strip()
@@ -144,7 +121,6 @@ async def websocket_chat(
                 await websocket.send_json({"type": "done"})
                 continue
 
-            # Load recent chat history before persisting current message
             history_rows = (
                 db.query(ChatHistory)
                 .filter(
@@ -160,7 +136,6 @@ async def websocket_chat(
                 for row in reversed(history_rows)
             ]
 
-            # Persist user message
             db.add(ChatHistory(
                 user_id=user.id,
                 session_id=session_id,
@@ -168,8 +143,6 @@ async def websocket_chat(
                 sender="user"
             ))
 
-            # tts_sentence buffers prose for speech synthesis; full_text accumulates
-            # the raw LLM output (including newlines and markdown) for display + storage.
             tts_sentence = ""
             tts_tasks: list[asyncio.Task] = []
             full_text = ""
@@ -182,31 +155,25 @@ async def websocket_chat(
             for token_text in tokens:
                 full_text += token_text
 
-                # Stream each token directly — preserves newlines and markdown structure.
                 if token_text:
                     await websocket.send_json({
                         "type": "audio_response", "text": token_text, "audio_chunk": ""
                     })
 
-                # Separately buffer for TTS: only prose sentences, skip markdown lines.
                 tts_sentence += token_text
                 if any(p in token_text for p in (".", "!", "?")):
                     sentence = tts_sentence.strip()
                     tts_sentence = ""
-                    # Skip table rows and heading lines — they don't make sense spoken.
                     if sentence and not re.search(r"^\s*[|#]", sentence, re.MULTILINE):
-                        tts_tasks.append(asyncio.create_task(_tts_or_empty(_strip_markdown(sentence))))
+                        tts_tasks.append(asyncio.create_task(tts_or_empty(strip_markdown(sentence))))
 
-            # Flush any remaining TTS buffer.
             if tts_sentence.strip():
                 sentence = tts_sentence.strip()
                 if not re.search(r"^\s*[|#]", sentence, re.MULTILINE):
-                    tts_tasks.append(asyncio.create_task(_tts_or_empty(_strip_markdown(sentence))))
+                    tts_tasks.append(asyncio.create_task(tts_or_empty(strip_markdown(sentence))))
 
-            # Signal that all text has been sent — frontend stops the streaming cursor.
             await websocket.send_json({"type": "text_done"})
 
-            # Send audio chunks as each TTS task finishes (in order).
             for task in tts_tasks:
                 encoded_audio = await task
                 if encoded_audio:
@@ -214,10 +181,8 @@ async def websocket_chat(
                         "type": "audio_response", "text": "", "audio_chunk": encoded_audio
                     })
 
-            # Signal that all audio has been sent — frontend enables the play button.
             await websocket.send_json({"type": "done"})
 
-            # Persist full AI response with markdown intact.
             db.add(ChatHistory(
                 user_id=user.id,
                 session_id=session_id,
@@ -227,9 +192,9 @@ async def websocket_chat(
             db.commit()
 
     except WebSocketDisconnect:
-        print(f"❌ Student disconnected from session: {session_id}")
+        print(f"Student disconnected from session: {session_id}")
     except Exception as e:
-        print(f"❌ Unexpected error: {e}")
+        print(f"Unexpected error: {e}")
         try:
             await websocket.send_json({"type": "audio_response", "text": f"System Error: {str(e)}", "audio_chunk": ""})
             await websocket.send_json({"type": "text_done"})

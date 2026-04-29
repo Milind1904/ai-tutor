@@ -9,6 +9,7 @@ interface ChatState {
   markLastMessageAudioReady: () => void;
   finalizeLastMessage: () => void;
   clearMessages: () => void;
+  updateLastUserMessage: (text: string) => void;
 
   connectionStatus: WsConnectionStatus;
   setConnectionStatus: (status: WsConnectionStatus) => void;
@@ -72,6 +73,18 @@ export const useChatStore = create<ChatState>((set) => ({
     }),
 
   clearMessages: () => set({ messages: [] }),
+
+  updateLastUserMessage: (text) =>
+    set((state) => {
+      const messages = [...state.messages];
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].role === "user") {
+          messages[i] = { ...messages[i], text };
+          break;
+        }
+      }
+      return { messages };
+    }),
 
   connectionStatus: "idle",
   setConnectionStatus: (status) => set({ connectionStatus: status }),

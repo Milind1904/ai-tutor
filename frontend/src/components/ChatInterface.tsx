@@ -88,8 +88,14 @@ export default function ChatInterface({ socket, videoTimestamp, sessionId }: Cha
   // multiple mounted ChatInterface instances and avoids re-render overhead.
   const audioRef = useRef<AudioController>({ gen: 0, audio: null, url: null });
 
+  const msgCountRef = useRef(messages.length);
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const newCount = messages.length;
+    if (newCount !== msgCountRef.current) {
+      msgCountRef.current = newCount;
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    // Streaming updates (same message growing): CSS overflow-anchor keeps bottom in view
   }, [messages]);
 
   function stopAudio() {
@@ -329,7 +335,7 @@ export default function ChatInterface({ socket, videoTimestamp, sessionId }: Cha
             </div>
           ))
         )}
-        <div ref={messagesEndRef} />
+        <div ref={messagesEndRef} style={{ overflowAnchor: "auto" }} />
       </div>
 
       <div className="flex-shrink-0 px-4 py-3 border-t border-gray-800">

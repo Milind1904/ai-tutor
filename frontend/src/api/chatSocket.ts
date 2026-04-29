@@ -23,14 +23,14 @@ const RECONNECT_DELAY_MS = 2000;
 
 export class ChatSocket {
   private socket: WebSocket | null = null;
-  private sessionId: string;
   private token: string;
+  private wsPath: string;
   private reconnectAttempts = 0;
   private manualClose = false; // true when WE close it — suppresses reconnect
 
-  constructor(sessionId: string, token: string) {
-    this.sessionId = sessionId;
+  constructor(sessionId: string, token: string, wsPath?: string) {
     this.token = token;
+    this.wsPath = wsPath ?? `/chat/${sessionId}`;
   }
 
   // ─────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ export class ChatSocket {
   // ─────────────────────────────────────────────────────────
 
   connect(): void { // Opens the WebSocket connection. JWT is passed as a query param.
-    const url = `${WS_BASE_URL}/chat/${this.sessionId}?token=${this.token}`;
+    const url = `${WS_BASE_URL}${this.wsPath}?token=${this.token}`;
 
     if (location.protocol === 'https:' && !WS_BASE_URL.startsWith('wss:')) {
       console.warn('[ChatSocket] Page is HTTPS but VITE_WS_URL uses ws:// — connection will fail. Set VITE_WS_URL=wss://...');
@@ -98,6 +98,8 @@ export class ChatSocket {
         if (payload.audio_chunk) {
           store.appendAudioToLastMessage(payload.audio_chunk);
         }
+      } else if (payload.type === "transcript") {
+        store.updateLastUserMessage(payload.text);
       }
     } catch {
       if (typeof event.data === "string") {

@@ -10,6 +10,7 @@ Usage:
 import os
 import io
 import time
+import wave as _wave_module
 import logging
 import tempfile
 from typing import Union, BinaryIO
@@ -24,6 +25,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODEL = "base"
 DEFAULT_DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 DEFAULT_COMPUTE_TYPE = "float16" if DEFAULT_DEVICE == "cuda" else "int8"
+
+# 30-minute chunks for long audio; each chunk ≈ 57 MB WAV in RAM vs full file
+CHUNK_DURATION_SECONDS = 30 * 60
 
 # Global model instance (loaded once, reused for all requests)
 _model_instance = None
@@ -151,6 +155,14 @@ def transcribe_audio_stream(
             os.unlink(audio_path)
 
 
+def _read_wav_slice(wav_path: str, start_frame: int, num_frames: int) -> np.ndarray:
+    """Read a slice of a WAV file as float32 mono without loading the whole file."""
+    with _wave_module.open(wav_path, "rb") as wf:
+        wf.setpos(start_frame)
+        raw = wf.readframes(num_frames)
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_audio_with_timestamps(
     audio_input: Union[bytes, str, BinaryIO],
     language: str = "en",
@@ -179,8 +191,7 @@ def transcribe_audio_with_timestamps(
     """
     
     model = get_model()
-    
-    # Handle input types (same as above)
+
     if isinstance(audio_input, bytes):
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             tmp.write(audio_input)
@@ -194,26 +205,63 @@ def transcribe_audio_with_timestamps(
             tmp.write(audio_input.read())
             audio_path = tmp.name
         temp_file = True
-    
+
     try:
-        segments_gen, info = model.transcribe(
-            audio_path,
-            beam_size=beam_size,
-            language=language,
-            vad_filter=vad_filter,
-            vad_parameters=dict(min_silence_duration_ms=500) if vad_filter else None
-        )
-        
+        with _wave_module.open(audio_path, "rb") as wf:
+            total_frames = wf.getnframes()
+            sample_rate = wf.getframerate()
+
+        chunk_frames = CHUNK_DURATION_SECONDS * sample_rate
+        needs_chunking = total_frames > chunk_frames
+
+        vad_params = dict(min_silence_duration_ms=500) if vad_filter else None
+
+        if not needs_chunking:
+            segments_gen, _ = model.transcribe(
+                audio_path,
+                beam_size=beam_size,
+                language=language,
+                vad_filter=vad_filter,
+                vad_parameters=vad_params,
+            )
+            return [
+                {"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()}
+                for s in segments_gen
+            ]
+
+        duration_min = total_frames / sample_rate / 60
+        logger.info(f"Long audio ({duration_min:.1f} min) — chunked transcription ({CHUNK_DURATION_SECONDS // 60} min chunks)")
         segments = []
-        for segment in segments_gen:
-            segments.append({
-                "start": round(segment.start, 2),
-                "end": round(segment.end, 2),
-                "text": segment.text.strip()
-            })
-        
+        offset_frames = 0
+        chunk_num = 0
+
+        while offset_frames < total_frames:
+            end_frame = min(offset_frames + chunk_frames, total_frames)
+            chunk_audio = _read_wav_slice(audio_path, offset_frames, end_frame - offset_frames)
+            offset_secs = offset_frames / sample_rate
+            chunk_num += 1
+            logger.info(f"Transcribing chunk {chunk_num} ({offset_secs / 60:.1f}–{end_frame / sample_rate / 60:.1f} min)")
+
+            chunk_gen, _ = model.transcribe(
+                chunk_audio,
+                beam_size=beam_size,
+                language=language,
+                vad_filter=vad_filter,
+                vad_parameters=vad_params,
+            )
+            for s in chunk_gen:
+                segments.append({
+                    "start": round(s.start + offset_secs, 2),
+                    "end": round(s.end + offset_secs, 2),
+                    "text": s.text.strip(),
+                })
+
+            del chunk_audio  # free chunk RAM before loading next
+            offset_frames = end_frame
+
+        logger.info(f"Chunked transcription complete — {len(segments)} segments from {chunk_num} chunks")
         return segments
-    
+
     finally:
         if temp_file and os.path.exists(audio_path):
             os.unlink(audio_path)

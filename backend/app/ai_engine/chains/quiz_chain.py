@@ -24,8 +24,10 @@ from ingestion.embedder import query_session
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+from app.core.config import settings
+
 # Configuration
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_MODEL = settings.GROQ_MODEL
 DEFAULT_TEMPERATURE = 0.7  # Higher for more creative questions
 DEFAULT_MAX_RETRIES = 3
 

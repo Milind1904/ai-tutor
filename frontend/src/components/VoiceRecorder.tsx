@@ -143,7 +143,7 @@ export default function VoiceRecorder({ socket }: VoiceRecorderProps) {
           addMessage({
             id: crypto.randomUUID(),
             role: "user",
-            text: "🎤 Voice message",
+            text: "🎤 Transcribing…",
             timestamp: new Date(),
           });
           addMessage({

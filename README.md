@@ -8,6 +8,7 @@ An AI-powered learning platform where admins upload lecture videos and trainees 
 - **AI chat** — real-time WebSocket, streaming text + TTS audio responses
 - **Voice input** — push-to-talk with in-browser 16 kHz resampling for Whisper STT
 - **Quizzes** — AI-generated MCQs from lecture content, graded and persisted
+- **YouTube learning** — submit any YouTube URL; AI fetches/transcribes the video and lets you chat or quiz about it
 - **Admin dashboard** — course/session CRUD, video upload with progress bar
 - **Analytics** — platform-wide and per-trainee metrics
 
@@ -20,9 +21,10 @@ An AI-powered learning platform where admins upload lecture videos and trainees 
 | Database | PostgreSQL 15 |
 | Vector DB | ChromaDB (local) |
 | AI / LLM | Groq (Llama 3.3 70B), sentence-transformers embeddings |
-| STT | faster-whisper |
+| STT | faster-whisper (chunked for long audio) |
 | TTS | Edge-TTS |
 | Audio | FFmpeg, PyAV |
+| YouTube | youtube-transcript-api, yt-dlp |
 
 ## Running the Project
 
@@ -141,6 +143,18 @@ Trainee opens session
         ├─ Text message → RAG (ChromaDB) → Groq LLM → streamed text + Edge-TTS audio
         └─ Voice message → 16kHz WAV → faster-whisper STT → same RAG pipeline
     └─ Quiz: GET /quiz/generate/{session_id} → LLM MCQ generation → POST /quiz/submit
+
+Trainee submits YouTube URL
+    └─ POST /youtube/sessions → extract video_id, create YouTubeSession (status=processing)
+    └─ Background task:
+        youtube-transcript-api → captions (fast path)
+        yt-dlp --write-auto-subs → VTT subtitles, no audio (fallback)
+        yt-dlp audio + faster-whisper → full transcription (last resort, ≤2h videos only)
+        sentence-transformers → embeddings → ChromaDB (key: yt_{session_id})
+        YouTubeSession.status → "ready"
+    └─ Frontend polls GET /youtube/sessions/{id} every 10s → auto-transitions on ready
+    └─ WebSocket /youtube/ws/{session_id} → same RAG pipeline as lecture sessions
+    └─ Quiz: GET /youtube/quiz/{session_id} → MCQ generation → POST /youtube/quiz/submit
 ```
 
 ### Directory Structure
@@ -162,12 +176,14 @@ ai-tutor/
 │   └── create_admin.py   # Admin account creation
 ├── frontend/
 │   └── src/
-│       ├── api/          # Axios client, WebSocket manager, API functions
+│       ├── api/          # Axios client, WebSocket manager, API functions, youtubeApi
 │       ├── components/   # VideoPlayer, ChatInterface, VoiceRecorder, QuizPanel
-│       ├── pages/        # LoginPage, TraineeDashboard, ClassroomPage, AdminDashboard
+│       ├── pages/        # LoginPage, TraineeDashboard, ClassroomPage, AdminDashboard, YouTubeDashboard, YouTubePage
 │       ├── store/        # Zustand: auth state, chat state
 │       └── types/        # TypeScript interfaces (single source of truth)
-├── brain/wiki/           # Project documentation and plans
+├── brain/
+│   ├── raw/              # Session logs (one file per session)
+│   └── wiki/             # Project documentation and plans
 ├── scripts/              # Utility scripts
 └── docker-compose.yml    # For production deployment only
 ```
