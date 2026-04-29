@@ -38,6 +38,8 @@ requests==2.32.5
 
 youtube-transcript-api>=0.6.3
 yt-dlp>=2024.12.13
+pymupdf>=1.24.0
+python-pptx==0.6.23
 
 # Torch (CUDA 12.1)
 --extra-index-url https://download.pytorch.org/whl/cu121
