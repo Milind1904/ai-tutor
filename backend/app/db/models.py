@@ -28,10 +28,10 @@ class Session(Base):
     video_s3_key = Column(String)
     transcript_text_id = Column(String)
     title = Column(String, nullable=True)
-    session_type = Column(String, default="classic")  # classic | continuous | interactive
+    session_type = Column(String, default="classic", server_default="classic")  # classic | continuous | interactive
     target_duration_mins = Column(Integer, nullable=True)
-    qa_enabled = Column(Boolean, default=False)
-    quiz_enabled = Column(Boolean, default=True)
+    qa_enabled = Column(Boolean, default=False, server_default="false")
+    quiz_enabled = Column(Boolean, default=True, server_default="true")
     admin_instructions = Column(Text, nullable=True)
 
 class YouTubeSession(Base):
@@ -71,17 +71,17 @@ class Document(Base):
     file_type = Column(String, nullable=False)   # pdf | ppt | pptx
     course_id = Column(UUID(as_uuid=True), ForeignKey("courses.id"), nullable=True)
     chroma_key = Column(String, nullable=False)  # e.g. "doc_{id}"
-    status = Column(String, default="processing")  # processing | ready | error
+    status = Column(String, default="processing", server_default="processing")  # processing | ready | error
     uploaded_at = Column(DateTime, server_default=func.now())
     uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
 
 class QuizAttempt(Base):
     __tablename__ = "quiz_attempts"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    session_id = Column(UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=False)
+    session_id = Column(UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=False, index=True)
     trainee_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     questions = Column(JSONB, nullable=False)
     answers = Column(JSONB, nullable=False)
     score = Column(Integer, nullable=False)
-    wrong_topics = Column(JSONB, default=list)
+    wrong_topics = Column(JSONB, default=list, server_default="[]")
     created_at = Column(DateTime, server_default=func.now())
