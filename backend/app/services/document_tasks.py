@@ -9,8 +9,8 @@ CHARS_PER_FAKE_SECOND = 10
 
 def _extract_pdf_pages(file_path: str) -> List[str]:
     import fitz  # pymupdf
-    doc = fitz.open(file_path)
-    return [page.get_text() for page in doc]
+    with fitz.open(file_path) as doc:
+        return [page.get_text() for page in doc]
 
 
 def _extract_ppt_slides(file_path: str) -> List[str]:
@@ -84,10 +84,12 @@ def _mark_document_status(document_id: str, status: str):
         from app.database.base import SessionLocal
         from app.db.models import Document
         db = SessionLocal()
-        row = db.query(Document).filter(Document.id == document_id).first()
-        if row:
-            row.status = status
-            db.commit()
-        db.close()
+        try:
+            row = db.query(Document).filter(Document.id == document_id).first()
+            if row:
+                row.status = status
+                db.commit()
+        finally:
+            db.close()
     except Exception as e:
         logger.warning(f"[DOC PIPELINE] Could not update document status: {e}")
