@@ -1,6 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { generateQuiz, submitQuiz } from "../api/quizApi";
+import axiosClient from "../api/axiosClient";
 import type { QuizQuestion, QuizSubmitResponse, QuizSubmitRequest } from "../types";
 
 interface Props {
@@ -19,6 +20,8 @@ export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [results, setResults] = useState<QuizSubmitResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [isRegenerating, setIsRegenerating] = useState(false);
 
   async function startQuiz() {
     setPhase("loading");
@@ -52,9 +55,32 @@ export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
       const data = await doSubmit(payload);
       setResults(data);
       setPhase("results");
+      const dataAny = data as any;
+      if (dataAny.attempt_id) {
+        setAttemptId(dataAny.attempt_id);
+      }
     } catch {
       setErrorMsg("Failed to submit quiz. Please try again.");
       setPhase("error");
+    }
+  }
+
+  async function handleRegenerate(mode: 'fresh' | 'adaptive') {
+    setIsRegenerating(true);
+    try {
+      const res = await axiosClient.post(
+        `/quiz/${sessionId}/regenerate?num_questions=10`,
+        { mode, attempt_id: attemptId ?? undefined }
+      );
+      setQuestions(res.data.questions);
+      setAnswers({});
+      setResults(null);
+      setAttemptId(null);
+      setPhase("active");
+    } catch {
+      toast.error('Could not generate new quiz');
+    } finally {
+      setIsRegenerating(false);
     }
   }
 
@@ -140,6 +166,26 @@ export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
           >
             Retake
           </button>
+        </div>
+
+        {/* Regenerate buttons */}
+        <div className="flex-shrink-0 flex gap-2 px-4 py-3 border-b border-gray-800">
+          <button
+            onClick={() => handleRegenerate('fresh')}
+            disabled={isRegenerating}
+            className="flex-1 px-3 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 rounded-lg text-xs text-white transition-colors"
+          >
+            New Quiz (Same Topic)
+          </button>
+          {attemptId && (
+            <button
+              onClick={() => handleRegenerate('adaptive')}
+              disabled={isRegenerating}
+              className="flex-1 px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 rounded-lg text-xs text-white transition-colors"
+            >
+              Focus on Weak Areas
+            </button>
+          )}
         </div>
 
         {/* Per-question breakdown */}
