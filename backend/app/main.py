@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import auth, videos, courses, sessions, chat, quiz, youtube
+from app.api import auth, videos, courses, sessions, chat, quiz, youtube, documents
 from app.api import analytics
 from app.core.config import settings
 
@@ -43,6 +43,7 @@ app.include_router(quiz.router, prefix="/quiz", tags=["Assessments"])
 app.include_router(chat.router, prefix="/chat", tags=["Real-Time Chat"])
 app.include_router(analytics.router)
 app.include_router(youtube.router, prefix="/youtube", tags=["YouTube"])
+app.include_router(documents.router, prefix="/documents", tags=["Documents"])
 
 @app.get("/")
 def read_root():
