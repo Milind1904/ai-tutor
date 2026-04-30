@@ -3,6 +3,7 @@ import re
 import logging
 import tempfile
 import traceback
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ def _ytdlp_cookie_opts() -> dict:
     return {}
 
 
-def _fetch_captions(video_id: str) -> str | None:
+def _fetch_captions(video_id: str) -> Optional[str]:
     """Try youtube-transcript-api; return plain text or None."""
     try:
         from youtube_transcript_api import YouTubeTranscriptApi
@@ -40,7 +41,7 @@ def _fetch_captions(video_id: str) -> str | None:
         return None
 
 
-def _fetch_subtitles_via_ytdlp(video_id: str) -> str | None:
+def _fetch_subtitles_via_ytdlp(video_id: str) -> Optional[str]:
     """Download auto-generated subtitles (VTT) via yt-dlp. No audio download."""
     try:
         import yt_dlp
@@ -87,7 +88,7 @@ def _fetch_subtitles_via_ytdlp(video_id: str) -> str | None:
         return None
 
 
-def _get_video_duration(video_id: str) -> int | None:
+def _get_video_duration(video_id: str) -> Optional[int]:
     """Fetch video duration in seconds via metadata only (no download)."""
     try:
         import yt_dlp
@@ -100,7 +101,7 @@ def _get_video_duration(video_id: str) -> int | None:
         return None
 
 
-def _download_and_transcribe(video_id: str) -> str | None:
+def _download_and_transcribe(video_id: str) -> Optional[str]:
     """Download audio with yt-dlp and transcribe with Whisper."""
     duration = _get_video_duration(video_id)
     if duration and duration > MAX_DOWNLOAD_DURATION_SECONDS:

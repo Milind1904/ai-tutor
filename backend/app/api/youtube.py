@@ -4,7 +4,7 @@ import asyncio
 import uuid as uuid_lib
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 from sqlalchemy.orm import Session as DBSession
 
 from app.ai_engine.chains.rag_chain import RAGChain
@@ -30,21 +30,21 @@ class YouTubeSessionResponse(BaseModel):
     id: str
     youtube_url: str
     video_id: str
-    title: str | None
+    title: Optional[str]
     status: str
-    transcript_text_id: str | None
-    created_at: str | None
+    transcript_text_id: Optional[str]
+    created_at: Optional[str]
 
     class Config:
         from_attributes = True
 
 
-def _extract_video_id(url: str) -> str | None:
+def _extract_video_id(url: str) -> Optional[str]:
     m = _YT_VIDEO_ID_RE.search(url)
     return m.group(1) if m else None
 
 
-async def _fetch_title(video_id: str) -> str | None:
+async def _fetch_title(video_id: str) -> Optional[str]:
     import httpx
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -102,7 +102,7 @@ async def create_youtube_session(
     return _session_to_response(new_session)
 
 
-@router.get("/sessions", response_model=list[YouTubeSessionResponse])
+@router.get("/sessions", response_model=List[YouTubeSessionResponse])
 async def list_youtube_sessions(
     db: DBSession = Depends(get_db),
     current_user=Depends(get_current_user),
