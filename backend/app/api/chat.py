@@ -5,6 +5,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
 from sqlalchemy.orm import Session
 
 from app.ai_engine.chains.rag_chain import RAGChain
+from app.ai_engine.chains.interactive_chain import InteractiveChain
 from app.ai_engine.voice.stt import transcribe_audio_stream
 from app.db import models as db_models
 from app.db.models import ChatHistory
@@ -14,7 +15,6 @@ from app.api.deps import get_current_user, get_db
 
 router = APIRouter()
 rag_engine = RAGChain()
-from app.ai_engine.chains.interactive_chain import InteractiveChain
 interactive_engine = InteractiveChain()
 
 
