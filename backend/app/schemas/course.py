@@ -1,23 +1,25 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, List
 from uuid import UUID
-from datetime import datetime
 
-# Shared properties
 class CourseBase(BaseModel):
     title: str
     description: Optional[str] = None
 
-# Properties to receive on course creation
 class CourseCreate(CourseBase):
     pass
 
-# Properties to return to the client
+class CourseUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    enabled_modes: Optional[List[str]] = None
+
 class CourseResponse(BaseModel):
     id: UUID
     title: str
     description: Optional[str] = None
-    instructor_id: Optional[UUID] = None  
+    instructor_id: Optional[UUID] = None
+    enabled_modes: Optional[List[str]] = None
 
     class Config:
-        from_attributes = True # Allows Pydantic to read SQLAlchemy models
+        from_attributes = True

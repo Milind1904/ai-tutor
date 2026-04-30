@@ -50,3 +50,32 @@ def get_courses(
     """
     courses = db.query(models.Course).all()
     return courses
+
+import uuid as _uuid
+
+@router.put("/{course_id}")
+def update_course(
+    course_id: _uuid.UUID,
+    course_in: course_schemas.CourseUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin only")
+    course = db.query(models.Course).filter(models.Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    if course_in.title is not None:
+        course.title = course_in.title
+    if course_in.description is not None:
+        course.description = course_in.description
+    if course_in.enabled_modes is not None:
+        course.enabled_modes = course_in.enabled_modes
+    db.commit()
+    db.refresh(course)
+    return {
+        "id": str(course.id),
+        "title": course.title,
+        "description": course.description,
+        "enabled_modes": course.enabled_modes,
+    }
