@@ -13,6 +13,17 @@ export default function TraineeDashboard() {
   const [sessions, setSessions] = useState<Record<string, Session[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modeModal, setModeModal] = useState<{ session: Session; course: Course } | null>(null);
+
+  function navigateToMode(session: Session, mode: string) {
+    if (mode === "continuous") {
+      navigate(`/session/${session.id}/continuous`);
+    } else if (mode === "interactive") {
+      navigate(`/session/${session.id}/interactive`);
+    } else {
+      navigate(`/classroom/${session.id}`);
+    }
+  }
 
   useEffect(() => {
     getCourses()
@@ -108,7 +119,15 @@ export default function TraineeDashboard() {
                   {sessions[course.id].map((session, i) => (
                     <button
                       key={session.id}
-                      onClick={() => navigate(`/classroom/${session.id}`)}
+                      onClick={() => {
+                        const course = courses.find((c) => c.id === session.course_id);
+                        const modes = course?.enabled_modes ?? ["classic"];
+                        if (modes.length === 1) {
+                          navigateToMode(session, modes[0]);
+                        } else {
+                          setModeModal({ session, course: course! });
+                        }
+                      }}
                       className="w-full text-left px-4 py-3 rounded-lg bg-gray-800 hover:bg-gray-700
                         border border-gray-700 hover:border-indigo-500 transition-colors flex items-center gap-3"
                     >
@@ -127,6 +146,42 @@ export default function TraineeDashboard() {
           ))}
         </div>
       </main>
+
+      {modeModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-sm">
+            <h2 className="text-white font-semibold mb-1">Choose Mode</h2>
+            <p className="text-gray-400 text-sm mb-4">{modeModal.session.title || "Session"}</p>
+            <div className="space-y-2">
+              {(modeModal.course.enabled_modes ?? ["classic"]).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => {
+                    setModeModal(null);
+                    navigateToMode(modeModal.session, mode);
+                  }}
+                  className="w-full text-left px-4 py-3 bg-gray-800 hover:bg-gray-700 rounded-xl transition-colors"
+                >
+                  <span className="text-white text-sm font-medium capitalize">
+                    {mode === "classic" ? "Classic (Video + Chat)" : mode === "continuous" ? "Continuous Tutorial" : "Interactive Session"}
+                  </span>
+                  <p className="text-gray-500 text-xs mt-0.5">
+                    {mode === "classic" && "Watch the lecture video with AI chat support"}
+                    {mode === "continuous" && "AI delivers a live lecture, ask questions after"}
+                    {mode === "interactive" && "Back-and-forth conversation with the AI tutor"}
+                  </p>
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setModeModal(null)}
+              className="mt-3 w-full text-center text-xs text-gray-500 hover:text-gray-400"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

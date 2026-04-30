@@ -13,6 +13,8 @@ import AdminAnalytics from "./pages/AdminAnalytics";
 import TraineeDashboard from "./pages/TraineeDashboard";
 import YouTubeDashboard from "./pages/YouTubeDashboard";
 import YouTubePage from "./pages/YouTubePage";
+import ContinuousSessionPage from "./pages/ContinuousSessionPage";
+import InteractiveSessionPage from "./pages/InteractiveSessionPage";
 
 export default function App() {
   const { setUser, clearUser, setLoading } = useAuthStore();
@@ -64,6 +66,22 @@ export default function App() {
             element={
               <ErrorBoundary>
                 <YouTubePage />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path="/session/:sessionId/continuous"
+            element={
+              <ErrorBoundary>
+                <ContinuousSessionPage />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path="/session/:sessionId/interactive"
+            element={
+              <ErrorBoundary>
+                <InteractiveSessionPage />
               </ErrorBoundary>
             }
           />
