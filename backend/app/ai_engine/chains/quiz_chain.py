@@ -265,6 +265,7 @@ CRITICAL: Output ONLY valid JSON. No markdown, no code blocks, no other text.
         session_id: str,
         num_questions: int = 5,
         difficulty: str = "medium",
+        topic_focus: str = "",
         max_retries: int = DEFAULT_MAX_RETRIES
     ) -> Dict[str, Any]:
         """
@@ -300,7 +301,13 @@ CRITICAL: Output ONLY valid JSON. No markdown, no code blocks, no other text.
         logger.info("Step 1/2: Retrieving content...")
         
         context = self._retrieve_content_for_quiz(session_id, num_chunks=10)
-        
+
+        if topic_focus:
+            from app.ai_engine.ingestion.embedder import query_session
+            focused = query_session(topic_focus, session_id, n_results=5)
+            focused_texts = "\n\n".join(r["text"] for r in focused)
+            context = focused_texts + "\n\n" + context
+
         if not context or len(context) < 100:
             raise ValueError(f"Insufficient content in session: {session_id}")
         
