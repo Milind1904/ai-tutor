@@ -55,6 +55,7 @@ export interface Course {
   id: string;
   title: string;
   description: string;
+  enabled_modes?: string[];  // e.g. ['classic', 'continuous', 'interactive']
 }
 
 export interface CreateCoursePayload {
@@ -64,6 +65,28 @@ export interface CreateCoursePayload {
 
 export type UpdateCoursePayload = CreateCoursePayload;
 
+export interface Document {
+  id: string;
+  title: string;
+  file_type: string;  // 'pdf' | 'ppt' | 'pptx'
+  course_id?: string;
+  chroma_key: string;
+  status: 'processing' | 'ready' | 'error';
+}
+
+export interface QuizAttempt {
+  id: string;
+  session_id: string;
+  score: number;
+  wrong_topics: string[];
+  created_at: string;
+}
+
+export interface QuizRegenerateRequest {
+  mode: 'fresh' | 'adaptive';
+  attempt_id?: string;
+}
+
 
 export interface Session {
   id: string;
@@ -71,6 +94,11 @@ export interface Session {
   video_s3_key: string;
   transcript_text_id?: string;
   title?: string;
+  session_type?: string;         // 'classic' | 'continuous' | 'interactive'
+  target_duration_mins?: number;
+  qa_enabled?: boolean;
+  quiz_enabled?: boolean;
+  admin_instructions?: string;
 }
 
 // ─────────────────────────────────────────────────────────────
