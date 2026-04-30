@@ -14,6 +14,8 @@ from app.api.deps import get_current_user, get_db
 
 router = APIRouter()
 rag_engine = RAGChain()
+from app.ai_engine.chains.interactive_chain import InteractiveChain
+interactive_engine = InteractiveChain()
 
 
 # ── HTTP: chat history ─────────────────────────────────────────────────────────
@@ -80,11 +82,28 @@ async def websocket_chat(
     session_record = db.query(db_models.Session).filter(
         db_models.Session.id == session_id
     ).first()
-    if not session_record or not session_record.transcript_text_id:
+    if not session_record:
+        await websocket.close(code=1008, reason="Session not found")
+        return
+
+    is_interactive = session_record.session_type == "interactive"
+
+    # Classic sessions require a processed transcript
+    if not is_interactive and not session_record.transcript_text_id:
         await websocket.close(code=1008, reason="Session not ready")
         return
 
-    chroma_session_id = session_record.video_s3_key.split(".")[0]
+    # Build list of chroma keys (video transcript + attached documents)
+    chroma_keys = []
+    if session_record.video_s3_key and session_record.transcript_text_id:
+        chroma_keys.append(session_record.video_s3_key.split(".")[0])
+    docs = db.query(db_models.Document).filter(
+        db_models.Document.course_id == session_record.course_id,
+        db_models.Document.status == "ready",
+    ).all()
+    chroma_keys.extend(doc.chroma_key for doc in docs)
+
+    chroma_session_id = chroma_keys[0] if chroma_keys else session_id
     print(f"User {user.id} | DB session {session_id} | ChromaDB key {chroma_session_id}")
 
     try:
@@ -147,8 +166,12 @@ async def websocket_chat(
             tts_tasks: list[asyncio.Task] = []
             full_text = ""
 
-            def _iter_tokens(q=user_text, sid=chroma_session_id, hist=chat_history):
-                return list(rag_engine.generate_answer_streaming(q, sid, hist))
+            if is_interactive:
+                def _iter_tokens(q=user_text, keys=chroma_keys, hist=chat_history):
+                    return list(interactive_engine.generate_streaming(q, keys, hist))
+            else:
+                def _iter_tokens(q=user_text, sid=chroma_session_id, hist=chat_history):
+                    return list(rag_engine.generate_answer_streaming(q, sid, hist))
 
             tokens = await asyncio.to_thread(_iter_tokens)
 
