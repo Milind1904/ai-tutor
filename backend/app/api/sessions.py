@@ -1,6 +1,9 @@
+import asyncio
+import base64
+import logging
 import os
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from sqlalchemy.orm import Session as DBSession
 from typing import List
@@ -9,6 +12,9 @@ from app.database.base import get_db
 from app.db import models
 from app.schemas import session as session_schemas
 from app.api.deps import get_current_user
+from app.api.utils import tts_or_empty, strip_markdown
+
+logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = "uploads/videos"
 
@@ -139,3 +145,73 @@ def delete_session(
     db.commit()
 
     return Response(status_code=204)
+
+
+@router.websocket("/{session_id}/lecture")
+async def websocket_lecture(
+    websocket: WebSocket,
+    session_id: str,
+    token: str = Query(...),
+    db: DBSession = Depends(get_db),
+):
+    try:
+        user = get_current_user(token=token, db=db)
+    except Exception:
+        await websocket.close(code=1008)
+        return
+
+    session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
+    if not session_record or session_record.session_type != "continuous":
+        await websocket.close(code=1008, reason="Not a continuous session")
+        return
+
+    await websocket.accept()
+
+    # Build list of chroma_keys for this session
+    chroma_keys = []
+    if session_record.video_s3_key and session_record.transcript_text_id:
+        chroma_keys.append(session_record.video_s3_key.split(".")[0])
+
+    # Add attached documents
+    docs = db.query(models.Document).filter(
+        models.Document.course_id == session_record.course_id,
+        models.Document.status == "ready",
+    ).all()
+    chroma_keys.extend(doc.chroma_key for doc in docs)
+
+    await websocket.send_json({"type": "lecture_start", "session_id": session_id})
+
+    try:
+        from app.ai_engine.chains.lecture_chain import stream_lecture_paragraphs
+
+        index = 0
+        for paragraph in stream_lecture_paragraphs(
+            chroma_keys=chroma_keys,
+            target_duration_mins=session_record.target_duration_mins or 15,
+            admin_instructions=session_record.admin_instructions or "",
+        ):
+            await websocket.send_json({
+                "type": "lecture_text",
+                "index": index,
+                "text": paragraph,
+            })
+
+            audio_chunk = await tts_or_empty(strip_markdown(paragraph))
+            await websocket.send_json({
+                "type": "lecture_audio",
+                "index": index,
+                "audio_chunk": audio_chunk,
+            })
+
+            index += 1
+
+        await websocket.send_json({"type": "lecture_done", "total": index})
+
+    except WebSocketDisconnect:
+        pass
+    except Exception as e:
+        logger.error(f"Lecture WebSocket error: {e}")
+        try:
+            await websocket.send_json({"type": "error", "message": str(e)})
+        except Exception:
+            pass
