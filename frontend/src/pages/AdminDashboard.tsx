@@ -11,6 +11,8 @@ import {
   uploadVideo,
 } from "../api/courseApi";
 import type { Course, Session } from "../types";
+import axiosClient from "../api/axiosClient";
+import DocumentUpload from "../components/DocumentUpload";
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -356,6 +358,40 @@ export default function AdminDashboard() {
                 </button>
               </div>
 
+              {/* enabled_modes toggles */}
+              <div className="flex flex-wrap gap-1 mb-4">
+                {["classic", "continuous", "interactive"].map((mode) => {
+                  const isEnabled = (course.enabled_modes ?? ["classic"]).includes(mode);
+                  return (
+                    <button
+                      key={mode}
+                      onClick={async () => {
+                        const current = course.enabled_modes ?? ["classic"];
+                        const next = isEnabled
+                          ? current.filter((m) => m !== mode)
+                          : [...current, mode];
+                        if (next.length === 0) return;
+                        await axiosClient.put(`/courses/${course.id}`, {
+                          title: course.title,
+                          description: course.description,
+                          enabled_modes: next,
+                        });
+                        setCourses((prev) =>
+                          prev.map((c) => c.id === course.id ? { ...c, enabled_modes: next } : c)
+                        );
+                      }}
+                      className={`text-xs px-2 py-0.5 rounded-full border transition-colors capitalize ${
+                        isEnabled
+                          ? "bg-indigo-600/20 border-indigo-500 text-indigo-300"
+                          : "border-gray-700 text-gray-500 hover:border-gray-500"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Upload progress */}
               {uploadingFor === course.id && (
                 <div className="mb-4">
@@ -442,6 +478,12 @@ export default function AdminDashboard() {
                   ))}
                 </div>
               )}
+
+              {/* Course documents */}
+              <div className="mt-4 pt-4 border-t border-gray-800">
+                <h4 className="text-xs text-gray-500 uppercase tracking-wide mb-2">Course Documents</h4>
+                <DocumentUpload courseId={course.id} />
+              </div>
             </div>
           ))}
         </div>
