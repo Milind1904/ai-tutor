@@ -34,6 +34,19 @@ async def startup_event():
     except Exception as e:
         print(f"Warning: Could not load AI models. Error: {e}")
 
+    try:
+        from app.ai_engine.ingestion.embedder import warm_embedding_model
+        warm_embedding_model()
+        print("Embedding model successfully warmed!")
+    except Exception as e:
+        print(f"Warning: Could not warm embedding model. Error: {e}")
+
+    try:
+        from app.services.document_tasks import resume_processing_documents
+        resume_processing_documents()
+    except Exception as e:
+        print(f"Warning: Could not resume processing documents. Error: {e}")
+
 
 app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 app.include_router(videos.router, prefix="/admin", tags=["Video Management"])

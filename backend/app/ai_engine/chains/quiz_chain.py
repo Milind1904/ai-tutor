@@ -12,7 +12,7 @@ import os
 import time
 import json
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Union
 from groq import Groq
 import sys
 
@@ -55,7 +55,7 @@ class QuizChain:
             temperature: Response randomness (0.5-1.0 recommended)
         """
         
-        self.api_key = api_key or os.getenv("GROQ_API_KEY")
+        self.api_key = api_key or settings.GROQ_API_KEY
         if not self.api_key:
             raise ValueError("GROQ_API_KEY not set!")
         
@@ -67,7 +67,7 @@ class QuizChain:
     
     def _retrieve_content_for_quiz(
         self,
-        session_id: str,
+        session_id: Union[str, List[str]],
         num_chunks: int = 10
     ) -> str:
         """
@@ -83,7 +83,8 @@ class QuizChain:
             Combined context string
         """
         
-        logger.info(f"Retrieving content for quiz from session: {session_id}")
+        session_ids = [session_id] if isinstance(session_id, str) else session_id
+        logger.info(f"Retrieving content for quiz from sessions: {session_ids}")
         
         # Use broad queries to get diverse content
         broad_queries = [
@@ -95,16 +96,17 @@ class QuizChain:
         all_results = []
         chunks_per_query = num_chunks // len(broad_queries)
         
-        for query in broad_queries:
-            try:
-                results = query_session(
-                    query,
-                    session_id,
-                    n_results=chunks_per_query
-                )
-                all_results.extend(results)
-            except Exception as e:
-                logger.warning(f"Query failed: {query} - {e}")
+        for key in session_ids:
+            for query in broad_queries:
+                try:
+                    results = query_session(
+                        query,
+                        key,
+                        n_results=chunks_per_query
+                    )
+                    all_results.extend(results)
+                except Exception as e:
+                    logger.warning(f"Query failed for {key}: {query} - {e}")
         
         # Deduplicate and combine
         seen_texts = set()
@@ -118,10 +120,11 @@ class QuizChain:
         # Format as context
         context_parts = []
         for result in unique_results[:num_chunks]:
-            minutes = int(result['start_time'] // 60)
-            seconds = int(result['start_time'] % 60)
+            start_time = result.get('start_time') or 0
+            minutes = int(start_time // 60)
+            seconds = int(start_time % 60)
             timestamp = f"[{minutes:02d}:{seconds:02d}]"
-            context_parts.append(f"{timestamp} {result['text']}")
+            context_parts.append(f"{timestamp} {result.get('text', '')}")
         
         context = "\n\n".join(context_parts)
         
@@ -262,7 +265,7 @@ CRITICAL: Output ONLY valid JSON. No markdown, no code blocks, no other text.
     
     def generate_quiz(
         self,
-        session_id: str,
+        session_id: Union[str, List[str]],
         num_questions: int = 5,
         difficulty: str = "medium",
         topic_focus: str = "",
@@ -272,7 +275,7 @@ CRITICAL: Output ONLY valid JSON. No markdown, no code blocks, no other text.
         Generate a quiz from lecture content.
         
         Args:
-            session_id: Which lecture session
+            session_id: Which lecture session, or a list of chroma keys
             num_questions: Number of questions (1-10 recommended)
             difficulty: easy, medium, or hard
             max_retries: Number of retry attempts if generation fails
@@ -303,9 +306,14 @@ CRITICAL: Output ONLY valid JSON. No markdown, no code blocks, no other text.
         context = self._retrieve_content_for_quiz(session_id, num_chunks=10)
 
         if topic_focus:
-            from app.ai_engine.ingestion.embedder import query_session
-            focused = query_session(topic_focus, session_id, n_results=5)
-            focused_texts = "\n\n".join(r["text"] for r in focused)
+            session_ids = [session_id] if isinstance(session_id, str) else session_id
+            focused = []
+            for key in session_ids:
+                try:
+                    focused.extend(query_session(topic_focus, key, n_results=5))
+                except Exception as e:
+                    logger.warning(f"Focused query failed for {key}: {e}")
+            focused_texts = "\n\n".join(r.get("text", "") for r in focused)
             context = focused_texts + "\n\n" + context
 
         if not context or len(context) < 100:

@@ -1,18 +1,18 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { generateQuiz, submitQuiz } from "../api/quizApi";
-import axiosClient from "../api/axiosClient";
-import type { QuizQuestion, QuizSubmitResponse, QuizSubmitRequest } from "../types";
+import { generateQuiz, regenerateQuiz, submitQuiz } from "../api/quizApi";
+import type { QuizQuestion, QuizSubmitResponse, QuizSubmitRequest, SessionMode } from "../types";
 
 interface Props {
   sessionId: string;
-  generateFn?: (sessionId: string) => Promise<QuizQuestion[]>;
+  mode?: SessionMode;
+  generateFn?: (sessionId: string, numQuestions?: number, mode?: SessionMode) => Promise<QuizQuestion[]>;
   submitFn?: (payload: QuizSubmitRequest) => Promise<QuizSubmitResponse>;
 }
 
 type Phase = "idle" | "loading" | "active" | "submitting" | "results" | "error";
 
-export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
+export default function QuizPanel({ sessionId, mode = "classic", generateFn, submitFn }: Props) {
   const doGenerate = generateFn ?? generateQuiz;
   const doSubmit = submitFn ?? submitQuiz;
   const [phase, setPhase] = useState<Phase>("idle");
@@ -28,7 +28,7 @@ export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
     setAnswers({});
     setResults(null);
     try {
-      const fetchedQuestions = await doGenerate(sessionId);
+      const fetchedQuestions = await doGenerate(sessionId, undefined, mode);
       setQuestions(fetchedQuestions);
       setPhase("active");
     } catch {
@@ -46,18 +46,19 @@ export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
     try {
       const payload = {
         session_id: sessionId,
+        mode,
         answers: questions.map((q, i) => ({
           question: q.question,
           user_answer: answers[i],
           correct_answer: q.correct_answer,
         })),
+        questions,
       };
       const data = await doSubmit(payload);
       setResults(data);
       setPhase("results");
-      const dataAny = data as any;
-      if (dataAny.attempt_id) {
-        setAttemptId(dataAny.attempt_id);
+      if (data.attempt_id) {
+        setAttemptId(data.attempt_id);
       }
     } catch {
       setErrorMsg("Failed to submit quiz. Please try again.");
@@ -65,14 +66,15 @@ export default function QuizPanel({ sessionId, generateFn, submitFn }: Props) {
     }
   }
 
-  async function handleRegenerate(mode: 'fresh' | 'adaptive') {
+  async function handleRegenerate(strategy: 'fresh' | 'adaptive') {
     setIsRegenerating(true);
     try {
-      const res = await axiosClient.post(
-        `/quiz/${sessionId}/regenerate?num_questions=10`,
-        { mode, attempt_id: attemptId ?? undefined }
+      const regeneratedQuestions = await regenerateQuiz(
+        sessionId,
+        { mode: strategy, session_mode: mode, attempt_id: attemptId ?? undefined },
+        10
       );
-      setQuestions(res.data.questions);
+      setQuestions(regeneratedQuestions);
       setAnswers({});
       setResults(null);
       setAttemptId(null);

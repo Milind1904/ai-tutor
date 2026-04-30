@@ -69,7 +69,6 @@ export async function uploadVideo(
     "/admin/upload",
     formData,
     {
-      headers: { "Content-Type": "multipart/form-data" },
       onUploadProgress: (event) => {
         if (onProgress && event.total) {
           const percentage = Math.round((event.loaded * 100) / event.total);

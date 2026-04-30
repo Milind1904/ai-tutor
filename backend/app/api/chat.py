@@ -3,6 +3,7 @@ import re
 import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
 from sqlalchemy.orm import Session
+from typing import Optional
 
 from app.ai_engine.chains.rag_chain import RAGChain
 from app.ai_engine.chains.interactive_chain import InteractiveChain
@@ -10,12 +11,33 @@ from app.ai_engine.voice.stt import transcribe_audio_stream
 from app.db import models as db_models
 from app.db.models import ChatHistory
 from app.api.utils import strip_markdown, tts_or_empty
+from app.api._mode import (
+    ModeValidationError,
+    SessionContextError,
+    get_session_course_or_404,
+    resolve_mode,
+)
 
 from app.api.deps import get_current_user, get_db
+from app.core.config import settings
 
 router = APIRouter()
-rag_engine = RAGChain()
-interactive_engine = InteractiveChain()
+rag_engine: Optional[RAGChain] = None
+interactive_engine: Optional[InteractiveChain] = None
+
+
+def get_rag_engine() -> RAGChain:
+    global rag_engine
+    if rag_engine is None:
+        rag_engine = RAGChain(api_key=settings.GROQ_API_KEY)
+    return rag_engine
+
+
+def get_interactive_engine() -> InteractiveChain:
+    global interactive_engine
+    if interactive_engine is None:
+        interactive_engine = InteractiveChain()
+    return interactive_engine
 
 
 # ── HTTP: chat history ─────────────────────────────────────────────────────────
@@ -68,6 +90,7 @@ async def websocket_chat(
     websocket: WebSocket,
     session_id: str,
     token: str = Query(...),
+    mode: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
     try:
@@ -77,21 +100,22 @@ async def websocket_chat(
         await websocket.close(code=1008)
         return
 
-    await websocket.accept()
-
-    session_record = db.query(db_models.Session).filter(
-        db_models.Session.id == session_id
-    ).first()
-    if not session_record:
-        await websocket.close(code=1008, reason="Session not found")
+    if not settings.GROQ_API_KEY:
+        await websocket.close(code=1011, reason="Groq API key is not configured on the backend")
         return
 
-    is_interactive = session_record.session_type == "interactive"
-
-    # Classic sessions require a processed transcript
-    if not is_interactive and not session_record.transcript_text_id:
-        await websocket.close(code=1008, reason="Session not ready")
+    try:
+        session_record, course = get_session_course_or_404(db, session_id)
+        resolved_mode = resolve_mode(course, mode)
+    except (SessionContextError, ModeValidationError) as exc:
+        await websocket.close(code=1008, reason=str(exc))
         return
+
+    if resolved_mode == "continuous" and course.qa_enabled is False:
+        await websocket.close(code=1008, reason="Q&A disabled for this course")
+        return
+
+    is_interactive = resolved_mode == "interactive"
 
     # Build list of chroma keys (video transcript + attached documents)
     chroma_keys = []
@@ -103,8 +127,15 @@ async def websocket_chat(
     ).all()
     chroma_keys.extend(doc.chroma_key for doc in docs)
 
+    # Classic and continuous chat require processed knowledge-base material.
+    if not is_interactive and not chroma_keys:
+        await websocket.close(code=1008, reason="Session not ready")
+        return
+
     chroma_session_id = chroma_keys[0] if chroma_keys else session_id
     print(f"User {user.id} | DB session {session_id} | ChromaDB key {chroma_session_id}")
+
+    await websocket.accept()
 
     try:
         while True:
@@ -168,10 +199,10 @@ async def websocket_chat(
 
             if is_interactive:
                 def _iter_tokens(q=user_text, keys=chroma_keys, hist=chat_history):
-                    return list(interactive_engine.generate_streaming(q, keys, hist))
+                    return list(get_interactive_engine().generate_streaming(q, keys, hist))
             else:
                 def _iter_tokens(q=user_text, sid=chroma_session_id, hist=chat_history):
-                    return list(rag_engine.generate_answer_streaming(q, sid, hist))
+                    return list(get_rag_engine().generate_answer_streaming(q, sid, hist))
 
             tokens = await asyncio.to_thread(_iter_tokens)
 

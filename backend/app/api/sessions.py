@@ -2,17 +2,24 @@ import asyncio
 import base64
 import logging
 import os
+import threading
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from sqlalchemy.orm import Session as DBSession
-from typing import List
+from typing import List, Optional
 
 from app.database.base import get_db
 from app.db import models
 from app.schemas import session as session_schemas
 from app.api.deps import get_current_user
 from app.api.utils import tts_or_empty, strip_markdown
+from app.api._mode import (
+    ModeValidationError,
+    SessionContextError,
+    get_session_course_or_404,
+    resolve_mode,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +27,23 @@ UPLOAD_DIR = "uploads/videos"
 
 router = APIRouter()
 
-@router.post("/") 
+
+def _session_payload(session_record: models.Session, course: models.Course):
+    return {
+        "id": session_record.id,
+        "course_id": session_record.course_id,
+        "video_s3_key": session_record.video_s3_key,
+        "transcript_text_id": session_record.transcript_text_id,
+        "title": session_record.title,
+        "session_type": session_record.session_type or "classic",
+        "target_duration_mins": course.target_duration_mins,
+        "qa_enabled": True if course.qa_enabled is None else course.qa_enabled,
+        "quiz_enabled": True if course.quiz_enabled is None else course.quiz_enabled,
+        "admin_instructions": course.admin_instructions,
+    }
+
+
+@router.post("/", response_model=session_schemas.SessionResponse)
 def create_session(
     session_in: session_schemas.SessionCreate,
     db: DBSession = Depends(get_db),
@@ -51,14 +74,8 @@ def create_session(
     db.add(new_session)
     db.commit()
     db.refresh(new_session)
-    
-    # 4. Return a dictionary to safely bypass Pydantic response validation
-    return {
-        "id": str(new_session.id),
-        "course_id": str(new_session.course_id),
-        "video_s3_key": new_session.video_s3_key,
-        "title": new_session.title,
-    }
+
+    return _session_payload(new_session, course)
 
 @router.get("/course/{course_id}", response_model=List[session_schemas.SessionResponse])
 def get_sessions_for_course(
@@ -71,7 +88,10 @@ def get_sessions_for_course(
     Both Admins and Trainees can view these.
     """
     sessions = db.query(models.Session).filter(models.Session.course_id == course_id).all()
-    return sessions
+    course = db.query(models.Course).filter(models.Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    return [_session_payload(session_record, course) for session_record in sessions]
 
 @router.get("/{session_id}", response_model=session_schemas.SessionResponse)
 def get_session_by_id(
@@ -83,12 +103,12 @@ def get_session_by_id(
     Fetches a single session by its ID.
     Crucial for direct URL access and bookmarking on the frontend.
     """
-    session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
-
-    if not session_record:
+    try:
+        session_record, course = get_session_course_or_404(db, session_id)
+    except SessionContextError:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    return session_record
+    return _session_payload(session_record, course)
 
 
 @router.delete("/{session_id}", status_code=204)
@@ -137,6 +157,7 @@ def delete_session(
                 pass
 
     # 3. Delete dependent rows
+    db.query(models.QuizAttempt).filter(models.QuizAttempt.session_id == session_id).delete(synchronize_session=False)
     db.query(models.ChatHistory).filter(models.ChatHistory.session_id == session_id).delete(synchronize_session=False)
     db.query(models.TestResult).filter(models.TestResult.session_id == session_id).delete(synchronize_session=False)
 
@@ -152,20 +173,25 @@ async def websocket_lecture(
     websocket: WebSocket,
     session_id: str,
     token: str = Query(...),
+    mode: Optional[str] = Query(None),
     db: DBSession = Depends(get_db),
 ):
     try:
-        user = get_current_user(token=token, db=db)
+        get_current_user(token=token, db=db)
     except Exception:
         await websocket.close(code=1008)
         return
 
-    session_record = db.query(models.Session).filter(models.Session.id == session_id).first()
-    if not session_record or session_record.session_type != "continuous":
-        await websocket.close(code=1008, reason="Not a continuous session")
+    try:
+        session_record, course = get_session_course_or_404(db, session_id)
+        resolved_mode = resolve_mode(course, mode)
+    except (SessionContextError, ModeValidationError) as exc:
+        await websocket.close(code=1008, reason=str(exc))
         return
 
-    await websocket.accept()
+    if resolved_mode != "continuous":
+        await websocket.close(code=1008, reason="Not a continuous session")
+        return
 
     # Build list of chroma_keys for this session
     chroma_keys = []
@@ -179,17 +205,50 @@ async def websocket_lecture(
     ).all()
     chroma_keys.extend(doc.chroma_key for doc in docs)
 
+    await websocket.accept()
+
+    if not chroma_keys:
+        await websocket.send_json({
+            "type": "error",
+            "message": "No processed course material is available for this lecture yet.",
+        })
+        await websocket.close(code=1000)
+        return
+
     await websocket.send_json({"type": "lecture_start", "session_id": session_id})
 
     try:
         from app.ai_engine.chains.lecture_chain import stream_lecture_paragraphs
 
+        loop = asyncio.get_running_loop()
+        paragraph_queue: asyncio.Queue = asyncio.Queue()
+        done = object()
+        stop = threading.Event()
+
+        def produce_paragraphs():
+            try:
+                for paragraph in stream_lecture_paragraphs(
+                    chroma_keys=chroma_keys,
+                    target_duration_mins=course.target_duration_mins or 15,
+                    admin_instructions=course.admin_instructions or "",
+                ):
+                    if stop.is_set():
+                        break
+                    loop.call_soon_threadsafe(paragraph_queue.put_nowait, paragraph)
+            except Exception as exc:
+                loop.call_soon_threadsafe(paragraph_queue.put_nowait, exc)
+            finally:
+                loop.call_soon_threadsafe(paragraph_queue.put_nowait, done)
+
+        producer_task = asyncio.create_task(asyncio.to_thread(produce_paragraphs))
         index = 0
-        for paragraph in stream_lecture_paragraphs(
-            chroma_keys=chroma_keys,
-            target_duration_mins=session_record.target_duration_mins or 15,
-            admin_instructions=session_record.admin_instructions or "",
-        ):
+        while True:
+            paragraph = await paragraph_queue.get()
+            if paragraph is done:
+                break
+            if isinstance(paragraph, Exception):
+                raise paragraph
+
             await websocket.send_json({
                 "type": "lecture_text",
                 "index": index,
@@ -205,9 +264,11 @@ async def websocket_lecture(
 
             index += 1
 
+        await producer_task
         await websocket.send_json({"type": "lecture_done", "total": index})
 
     except WebSocketDisconnect:
+        stop.set()
         pass
     except Exception as e:
         logger.error(f"Lecture WebSocket error: {e}")

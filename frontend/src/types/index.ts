@@ -51,19 +51,30 @@ export interface RegisterResponse {
 // COURSES & SESSIONS
 // ─────────────────────────────────────────────────────────────
 
+export type SessionMode = "classic" | "continuous" | "interactive";
+
 export interface Course {
   id: string;
   title: string;
-  description: string;
-  enabled_modes?: string[];  // e.g. ['classic', 'continuous', 'interactive']
+  description?: string;
+  enabled_modes?: SessionMode[];
+  target_duration_mins?: number;
+  qa_enabled?: boolean;
+  quiz_enabled?: boolean;
+  admin_instructions?: string;
 }
 
 export interface CreateCoursePayload {
   title: string;
   description: string;
+  enabled_modes?: SessionMode[];
+  target_duration_mins?: number;
+  qa_enabled?: boolean;
+  quiz_enabled?: boolean;
+  admin_instructions?: string;
 }
 
-export type UpdateCoursePayload = CreateCoursePayload;
+export type UpdateCoursePayload = Partial<CreateCoursePayload>;
 
 export interface Document {
   id: string;
@@ -84,6 +95,7 @@ export interface QuizAttempt {
 
 export interface QuizRegenerateRequest {
   mode: 'fresh' | 'adaptive';
+  session_mode?: SessionMode;
   attempt_id?: string;
 }
 
@@ -94,7 +106,7 @@ export interface Session {
   video_s3_key: string;
   transcript_text_id?: string;
   title?: string;
-  session_type?: string;         // 'classic' | 'continuous' | 'interactive'
+  session_type?: SessionMode;
   target_duration_mins?: number;
   qa_enabled?: boolean;
   quiz_enabled?: boolean;
@@ -170,15 +182,18 @@ export interface QuizAnswerItem {
 
 export interface QuizSubmitRequest {
   session_id: string;
+  mode?: SessionMode;
   answers: QuizAnswerItem[];
+  questions?: QuizQuestion[];
 }
 
 export interface QuizSubmitResponse {
   message: string;
-  user_id: string;
+  user_id?: string;
   score: number;
   total: number;
   percentage: number;
+  attempt_id?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────

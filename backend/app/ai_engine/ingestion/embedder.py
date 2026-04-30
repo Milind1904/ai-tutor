@@ -10,6 +10,7 @@ Usage:
 
 import os
 import logging
+import threading
 from typing import List, Dict, Any
 import chromadb
 from chromadb.utils import embedding_functions
@@ -22,6 +23,22 @@ DEFAULT_CHUNK_SIZE = 500  # characters
 DEFAULT_OVERLAP = 50  # character overlap between chunks
 CHROMA_DIR = "./chroma_data"
 COLLECTION_NAME = "lecture_transcripts"
+_embedding_function = None
+_embedding_lock = threading.Lock()
+
+
+def get_embedding_function():
+    global _embedding_function
+    with _embedding_lock:
+        if _embedding_function is None:
+            _embedding_function = embedding_functions.DefaultEmbeddingFunction()
+        return _embedding_function
+
+
+def warm_embedding_model() -> None:
+    embedding_fn = get_embedding_function()
+    # Force the underlying model to initialize/download before user-triggered jobs start.
+    embedding_fn(["AI Tutor embedding warmup"])
 
 
 def chunk_transcript(
@@ -149,7 +166,7 @@ def store_embeddings(
         client = chromadb.PersistentClient(path=chroma_dir)
         
         # Use default embedding function (all-MiniLM-L6-v2 from Week 1)
-        embedding_fn = embedding_functions.DefaultEmbeddingFunction()
+        embedding_fn = get_embedding_function()
         
         # Get or create collection
         collection = client.get_or_create_collection(
@@ -187,7 +204,7 @@ def store_embeddings(
         # Batch insert (ChromaDB automatically generates embeddings)
         logger.info("Generating embeddings and inserting...")
         
-        collection.add(
+        collection.upsert(
             documents=documents,
             metadatas=metadatas,
             ids=ids
@@ -230,7 +247,10 @@ def query_session(
     
     try:
         client = chromadb.PersistentClient(path=chroma_dir)
-        collection = client.get_collection(collection_name)
+        collection = client.get_collection(
+            collection_name,
+            embedding_function=get_embedding_function(),
+        )
         
         results = collection.query(
             query_texts=[query],

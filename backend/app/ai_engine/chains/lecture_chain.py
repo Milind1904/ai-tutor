@@ -54,7 +54,11 @@ def stream_lecture_paragraphs(
 
     system_prompt = build_lecture_prompt(context, admin_instructions, target_duration_mins)
 
-    client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    if not settings.GROQ_API_KEY:
+        yield "Lecture is unavailable because the Groq API key is not configured on the backend."
+        return
+
+    client = Groq(api_key=settings.GROQ_API_KEY)
 
     try:
         stream = client.chat.completions.create(

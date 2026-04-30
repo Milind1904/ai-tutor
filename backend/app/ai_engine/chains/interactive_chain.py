@@ -12,7 +12,9 @@ logger = logging.getLogger(__name__)
 
 class InteractiveChain:
     def __init__(self):
-        self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        if not settings.GROQ_API_KEY:
+            raise ValueError("GROQ_API_KEY not set!")
+        self.client = Groq(api_key=settings.GROQ_API_KEY)
 
     def _retrieve(self, query: str, chroma_keys: List[str], n: int = 5) -> str:
         all_results = []

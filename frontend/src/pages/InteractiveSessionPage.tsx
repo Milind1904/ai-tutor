@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../store/authStore";
@@ -23,30 +23,18 @@ export default function InteractiveSessionPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [textInput, setTextInput] = useState("");
   const [isRecording, setIsRecording] = useState(false);
-  const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [allAudioChunks, setAllAudioChunks] = useState<string[]>([]);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!sessionId || !user) return;
-
-    getSessionById(sessionId)
-      .then((s) => {
-        setSession(s);
-        connectWs(s);
-      })
-      .catch(() => toast.error("Could not load session"));
-
-    return () => {
-      wsRef.current?.close();
-      recorderRef.current?.stop();
-    };
-  }, [sessionId, user]);
-
-  function connectWs(s: Session) {
-    const wsUrl = `${import.meta.env.VITE_WS_URL}/chat/${s.id}?token=${user!.token}`;
+  const connectWs = useCallback((s: Session) => {
+    if (!user) return;
+    const params = new URLSearchParams({ token: user!.token, mode: "interactive" });
+    const wsBaseUrl = import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8000";
+    const wsUrl = `${wsBaseUrl}/chat/${s.id}?${params.toString()}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    setConnectionError(null);
 
     let currentAiId = "";
     let currentText = "";
@@ -65,7 +53,6 @@ export default function InteractiveSessionPage() {
         if (!currentAiId) {
           currentAiId = crypto.randomUUID();
           setMessages((prev) => [...prev, { id: currentAiId, role: "ai", text: "", audioChunks: [] }]);
-          setIsAiSpeaking(true);
         }
         if (msg.text) {
           currentText += msg.text;
@@ -90,10 +77,36 @@ export default function InteractiveSessionPage() {
     };
 
     ws.onerror = () => toast.error("Connection error");
-  }
+    ws.onclose = (event) => {
+      if (event.code === 1000) return;
+      const reason = event.reason || "Interactive session is unavailable right now.";
+      setConnectionError(reason);
+      toast.error(reason);
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!sessionId || !user) return;
+
+    getSessionById(sessionId)
+      .then((s) => {
+        setSession(s);
+        connectWs(s);
+      })
+      .catch(() => toast.error("Could not load session"));
+
+    return () => {
+      wsRef.current?.close();
+      recorderRef.current?.stop();
+    };
+  }, [sessionId, user, connectWs]);
 
   function sendText() {
     if (!textInput.trim() || !wsRef.current) return;
+    if (wsRef.current.readyState !== WebSocket.OPEN) {
+      toast.error("Interactive session is still connecting.");
+      return;
+    }
     const text = textInput.trim();
     setTextInput("");
     setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "user", text, audioChunks: [] }]);
@@ -159,12 +172,16 @@ export default function InteractiveSessionPage() {
         <div className="flex-shrink-0 flex justify-center py-6 bg-gray-900 border-b border-gray-800">
           <AvatarPlayer
             audioChunks={allAudioChunks}
-            onQueueEmpty={() => setIsAiSpeaking(false)}
           />
         </div>
 
         {/* Conversation */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {connectionError && (
+            <div className="mx-auto max-w-xl rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              {connectionError}
+            </div>
+          )}
           {messages.length === 0 && (
             <p className="text-center text-gray-500 text-sm mt-8">
               Ask a question to start the session.

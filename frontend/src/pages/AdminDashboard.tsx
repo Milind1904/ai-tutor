@@ -8,10 +8,10 @@ import {
   getSessionsByCourse,
   createSession,
   deleteSession,
+  updateCourse,
   uploadVideo,
 } from "../api/courseApi";
-import type { Course, Session } from "../types";
-import axiosClient from "../api/axiosClient";
+import type { Course, Session, SessionMode, UpdateCoursePayload } from "../types";
 import DocumentUpload from "../components/DocumentUpload";
 
 // ── Types ──────────────────────────────────────────────────────────
@@ -20,6 +20,9 @@ interface CourseWithSessions extends Course {
   sessions: Session[];
   loadingSessions: boolean;
 }
+
+const SESSION_MODES: SessionMode[] = ["classic", "continuous", "interactive"];
+const DEFAULT_MODES: SessionMode[] = ["classic"];
 
 // ── Component ──────────────────────────────────────────────────────
 
@@ -195,6 +198,17 @@ export default function AdminDashboard() {
     }
   }
 
+  async function saveCoursePatch(course: CourseWithSessions, patch: UpdateCoursePayload) {
+    try {
+      const updated = await updateCourse(course.id, patch);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === course.id ? { ...c, ...updated } : c))
+      );
+    } catch {
+      toast.error("Could not update course.");
+    }
+  }
+
   return (
     <div className="min-h-screen bg-gray-950 text-white">
       {/* Hidden file input */}
@@ -360,25 +374,18 @@ export default function AdminDashboard() {
 
               {/* enabled_modes toggles */}
               <div className="flex flex-wrap gap-1 mb-4">
-                {["classic", "continuous", "interactive"].map((mode) => {
-                  const isEnabled = (course.enabled_modes ?? ["classic"]).includes(mode);
+                {SESSION_MODES.map((mode) => {
+                  const isEnabled = (course.enabled_modes ?? DEFAULT_MODES).includes(mode);
                   return (
                     <button
                       key={mode}
                       onClick={async () => {
-                        const current = course.enabled_modes ?? ["classic"];
+                        const current = course.enabled_modes ?? DEFAULT_MODES;
                         const next = isEnabled
                           ? current.filter((m) => m !== mode)
                           : [...current, mode];
                         if (next.length === 0) return;
-                        await axiosClient.put(`/courses/${course.id}`, {
-                          title: course.title,
-                          description: course.description,
-                          enabled_modes: next,
-                        });
-                        setCourses((prev) =>
-                          prev.map((c) => c.id === course.id ? { ...c, enabled_modes: next } : c)
-                        );
+                        await saveCoursePatch(course, { enabled_modes: next });
                       }}
                       className={`text-xs px-2 py-0.5 rounded-full border transition-colors capitalize ${
                         isEnabled
@@ -391,6 +398,61 @@ export default function AdminDashboard() {
                   );
                 })}
               </div>
+
+              {(course.enabled_modes ?? DEFAULT_MODES).some((mode) => mode === "continuous" || mode === "interactive") && (
+                <div className="mb-4 grid gap-3 rounded-lg border border-gray-800 bg-gray-950/50 p-4">
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <label className="block">
+                      <span className="block text-xs text-gray-400 mb-1">Target minutes</span>
+                      <input
+                        type="number"
+                        min={1}
+                        defaultValue={course.target_duration_mins ?? 15}
+                        onBlur={(e) => {
+                          const value = e.currentTarget.value.trim();
+                          if (!value) return;
+                          saveCoursePatch(course, { target_duration_mins: Number(value) });
+                        }}
+                        className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700
+                          text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </label>
+
+                    <label className="flex items-center gap-2 text-sm text-gray-300 md:mt-6">
+                      <input
+                        type="checkbox"
+                        checked={course.qa_enabled ?? true}
+                        onChange={(e) => saveCoursePatch(course, { qa_enabled: e.currentTarget.checked })}
+                        className="h-4 w-4 rounded border-gray-600 bg-gray-800 text-indigo-600"
+                      />
+                      Q&A
+                    </label>
+
+                    <label className="flex items-center gap-2 text-sm text-gray-300 md:mt-6">
+                      <input
+                        type="checkbox"
+                        checked={course.quiz_enabled ?? true}
+                        onChange={(e) => saveCoursePatch(course, { quiz_enabled: e.currentTarget.checked })}
+                        className="h-4 w-4 rounded border-gray-600 bg-gray-800 text-indigo-600"
+                      />
+                      Quiz
+                    </label>
+                  </div>
+
+                  <label className="block">
+                    <span className="block text-xs text-gray-400 mb-1">Admin instructions</span>
+                    <textarea
+                      key={`${course.id}-${course.admin_instructions ?? ""}`}
+                      defaultValue={course.admin_instructions ?? ""}
+                      rows={3}
+                      onBlur={(e) => saveCoursePatch(course, { admin_instructions: e.currentTarget.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700
+                        text-white text-sm placeholder-gray-500 focus:outline-none focus:ring-2
+                        focus:ring-indigo-500 focus:border-transparent resize-none"
+                    />
+                  </label>
+                </div>
+              )}
 
               {/* Upload progress */}
               {uploadingFor === course.id && (

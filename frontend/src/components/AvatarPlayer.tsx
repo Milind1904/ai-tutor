@@ -10,6 +10,7 @@ export default function AvatarPlayer({ audioChunks, onQueueEmpty }: Props) {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const queueRef = useRef<string[]>([]);
   const playingRef = useRef(false);
+  const playNextRef = useRef<() => void>(() => {});
 
   const getCtx = useCallback(() => {
     if (!audioCtxRef.current) {
@@ -43,23 +44,29 @@ export default function AvatarPlayer({ audioChunks, onQueueEmpty }: Props) {
       source.connect(ctx.destination);
       source.onended = () => {
         playingRef.current = false;
-        playNext();
+        playNextRef.current();
       };
       source.start();
     } catch {
       playingRef.current = false;
-      playNext();
+      playNextRef.current();
     }
   }, [getCtx, onQueueEmpty]);
+
+  useEffect(() => {
+    playNextRef.current = () => {
+      void playNext();
+    };
+  }, [playNext]);
 
   useEffect(() => {
     if (audioChunks.length === 0) return;
     const last = audioChunks[audioChunks.length - 1];
     if (!queueRef.current.includes(last)) {
       queueRef.current.push(last);
-      playNext();
+      window.setTimeout(() => playNextRef.current(), 0);
     }
-  }, [audioChunks, playNext]);
+  }, [audioChunks]);
 
   useEffect(() => {
     return () => {

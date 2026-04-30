@@ -99,7 +99,7 @@ export default function ClassroomPage() {
         toast("Could not load previous chat history.", { icon: "ℹ️", duration: 3000 });
       }
 
-      const ws = new ChatSocket(s.id, user!.token);
+      const ws = new ChatSocket(s.id, user!.token, undefined, "classic");
       socketRef.current = ws;
       setSocket(ws);
       ws.connect();
@@ -257,7 +257,7 @@ export default function ClassroomPage() {
           {rightPanel === "chat" ? (
             <ChatInterface socket={socket} videoTimestamp={videoTimestamp} sessionId={session.id} />
           ) : (
-            <QuizPanel sessionId={session.id} />
+            <QuizPanel sessionId={session.id} mode="classic" />
           )}
         </div>
       </div>

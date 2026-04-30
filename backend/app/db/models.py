@@ -20,6 +20,10 @@ class Course(Base):
     description = Column(Text)
     instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"))
     enabled_modes = Column(ARRAY(String), server_default="{classic}")
+    target_duration_mins = Column(Integer, nullable=True)
+    qa_enabled = Column(Boolean, default=True, server_default="true")
+    quiz_enabled = Column(Boolean, default=True, server_default="true")
+    admin_instructions = Column(Text, nullable=True)
 
 class Session(Base):
     __tablename__ = "sessions"
@@ -78,7 +82,7 @@ class Document(Base):
 class QuizAttempt(Base):
     __tablename__ = "quiz_attempts"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    session_id = Column(UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=False, index=True)
+    session_id = Column(UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True)
     trainee_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
     questions = Column(JSONB, nullable=False)
     answers = Column(JSONB, nullable=False)

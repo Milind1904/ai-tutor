@@ -1,98 +1,72 @@
 # AI Tutor
 
-An AI-powered learning platform where admins upload lecture videos and trainees interact with a real-time AI tutoring assistant via text or voice. The AI answers questions grounded in the lecture transcript (RAG) and generates session-specific quizzes.
+An AI-powered learning platform where admins upload lecture videos and trainees interact with a real-time AI tutoring assistant via text or voice. The AI answers questions grounded in lecture transcripts (RAG) and generates session-specific quizzes. Supports three session modes and PDF/PPT document ingestion.
 
 ## Features
 
-- **Video lectures** — HTTP range-request streaming, JWT-authenticated
-- **AI chat** — real-time WebSocket, streaming text + TTS audio responses
-- **Voice input** — push-to-talk with in-browser 16 kHz resampling for Whisper STT
-- **Quizzes** — AI-generated MCQs from lecture content, graded and persisted
+- **Classic mode** — watch a lecture video with live AI chat (text or voice) and quizzes
+- **Continuous Tutorial mode** — AI avatar delivers a generated lecture (audio + waveform animation) from course material; trainees ask text questions in a side tab
+- **Interactive mode** — back-and-forth voice/text conversation with a proactive AI tutor that asks follow-up questions
+- **Document ingestion** — admins upload PDF or PPT/PPTX files; background pipeline extracts text and adds it to the knowledge base
+- **Adaptive quizzes** — AI-generated MCQs; after completion, regenerate fresh questions or focus on weak areas
 - **YouTube learning** — submit any YouTube URL; AI fetches/transcribes the video and lets you chat or quiz about it
-- **Admin dashboard** — course/session CRUD, video upload with progress bar
+- **Admin dashboard** — course/session CRUD, video upload, document upload, per-course mode toggles
 - **Analytics** — platform-wide and per-trainee metrics
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Axios |
-| Backend | FastAPI (Python 3.11), SQLAlchemy |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Zustand, Axios |
+| Backend | FastAPI (Python), SQLAlchemy, Alembic |
 | Database | PostgreSQL 15 |
 | Vector DB | ChromaDB (local) |
 | AI / LLM | Groq (Llama 3.3 70B), sentence-transformers embeddings |
 | STT | faster-whisper (chunked for long audio) |
 | TTS | Edge-TTS |
 | Audio | FFmpeg, PyAV |
+| Documents | pymupdf (PDF), python-pptx (PPT/PPTX) |
 | YouTube | youtube-transcript-api, yt-dlp |
 
 ## Running the Project
 
-### Prerequisites
-
-- Python 3.11 (conda recommended)
-- Node.js 20+
-- PostgreSQL running locally
-- A [Groq API key](https://console.groq.com)
-
-### 1. Start PostgreSQL
+### Docker (recommended)
 
 ```bash
-sudo systemctl start postgresql
+# 1. Copy and fill in your API keys
+cp backend/.env.example backend/.env
+# Set SECRET_KEY, GROQ_API_KEY in backend/.env
+
+# 2. Build and start
+docker-compose up --build
+# PostgreSQL :5432 · FastAPI :8000 · Vite :5173
+
+# 3. Run the DB migration (first time, or after pulling new commits)
+docker-compose exec backend alembic upgrade head
+
+# 4. Create the admin account (first time only)
+docker-compose exec backend python init_db.py
+docker-compose exec backend python create_admin.py
 ```
 
-Create the database (first time only):
+Open http://localhost:5173
+
+### Manual (local dev)
+
+**Prerequisites:** Python 3.11+, Node.js 20+, PostgreSQL running locally, Groq API key.
 
 ```bash
-sudo -u postgres psql -c "CREATE DATABASE ai_tutor;"
-```
-
-### 2. Backend — First-time setup
-
-Run these once when setting up for the first time:
-
-```bash
-# From repo root
-conda activate ai-backend
-
+# Backend
+cp backend/.env.example backend/.env   # fill in DATABASE_URL, SECRET_KEY, GROQ_API_KEY
 pip install -r backend/requirements.txt
+python backend/init_db.py
+alembic upgrade head                   # run from backend/ directory
+python backend/create_admin.py
+cd backend && python -m uvicorn app.main:app --reload   # :8000
 
-python scripts/fix_chromadb.py           # fixes ChromaDB compatibility
-
-cp backend/.env.example backend/.env     # then edit backend/.env with your keys
-
-python backend/init_db.py                # creates all DB tables`
-
-python backend/create_admin.py           # creates admin@example.com / admin123
+# Frontend (separate terminal)
+cd frontend && npm install && npm run dev   # :5173
 ```
-
-### 3. Start the Backend
-
-```bash
-conda activate ai-backend
-cd backend
-python -m uvicorn app.main:app --reload
-# API runs at http://localhost:8000
-# Docs at  http://localhost:8000/docs
-```
-
-### 4. Start the Frontend
-
-Open a second terminal:
-
-```bash
-cd frontend
-npm install          # first time only
-npm run dev
-# App runs at http://localhost:5173
-```
-
-### 5. Log in
-
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | admin@example.com | admin123 |
-| Trainee | register at `/signup` | — |
 
 ---
 
@@ -100,19 +74,19 @@ npm run dev
 
 ### Backend (`backend/.env`)
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:postgres@localhost:5432/ai_tutor` |
-| `SECRET_KEY` | JWT signing secret (generate with `openssl rand -hex 32`) | `abc123...` |
-| `GROQ_API_KEY` | Groq API key for LLM and STT | `gsk_...` |
-| `FRONTEND_URL` | CORS allowed origin (change in production) | `http://localhost:5173` |
+| Variable | Description |
+|----------|-------------|
+| `DATABASE_URL` | PostgreSQL connection string — e.g. `postgresql://postgres:postgres@localhost:5432/ai_tutor` |
+| `SECRET_KEY` | JWT signing secret — generate with `openssl rand -hex 32` |
+| `GROQ_API_KEY` | Groq API key (`gsk_...`) |
+| `FRONTEND_URL` | CORS allowed origin — default `http://localhost:5173` |
 
 ### Frontend (`frontend/.env`)
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `VITE_API_URL` | Backend REST base URL | `http://127.0.0.1:8000` |
-| `VITE_WS_URL` | Backend WebSocket base URL | `ws://127.0.0.1:8000` |
+| Variable | Default |
+|----------|---------|
+| `VITE_API_URL` | `http://127.0.0.1:8000` |
+| `VITE_WS_URL` | `ws://127.0.0.1:8000` |
 
 ---
 
@@ -120,72 +94,84 @@ npm run dev
 
 | Role | Created via | Access |
 |------|-------------|--------|
-| `admin` | `python backend/create_admin.py` | Upload videos, manage courses, view analytics |
-| `trainee` | Signup page (`/signup`) | Watch lectures, chat with AI, take quizzes |
+| `admin` | `python backend/create_admin.py` | Upload videos/documents, manage courses, configure modes, view analytics |
+| `trainee` | Signup page (`/signup`) | Choose session mode, learn, quiz |
 
-> Admin accounts are **never** created through the public API. The `/signup` endpoint always creates `trainee` accounts.
+> Admin accounts are never created through the public API. `/signup` always creates `trainee` accounts.
 
 ---
 
 ## Architecture
 
+### Session Modes
+
 ```
-Admin uploads video
-    └─ Backend stores file locally
-    └─ Background task:
-        FFmpeg → audio extraction
-        faster-whisper → transcript
-        sentence-transformers → embeddings → ChromaDB
+Classic:       Trainee watches video + chats with AI (RAG over transcript)
+                └─ /classroom/:sessionId
 
-Trainee opens session
-    └─ HTTP 206 range request → video stream (JWT token as query param)
-    └─ WebSocket /chat/{session_id}?token=<jwt>
-        ├─ Text message → RAG (ChromaDB) → Groq LLM → streamed text + Edge-TTS audio
-        └─ Voice message → 16kHz WAV → faster-whisper STT → same RAG pipeline
-    └─ Quiz: GET /quiz/generate/{session_id} → LLM MCQ generation → POST /quiz/submit
+Continuous:    AI generates a live lecture from course material
+                └─ WebSocket /sessions/{id}/lecture
+                    LLM streams paragraphs → Edge-TTS per paragraph → client plays sequentially
+                └─ /session/:sessionId/continuous
 
-Trainee submits YouTube URL
-    └─ POST /youtube/sessions → extract video_id, create YouTubeSession (status=processing)
-    └─ Background task:
-        youtube-transcript-api → captions (fast path)
-        yt-dlp --write-auto-subs → VTT subtitles, no audio (fallback)
-        yt-dlp audio + faster-whisper → full transcription (last resort, ≤2h videos only)
-        sentence-transformers → embeddings → ChromaDB (key: yt_{session_id})
-        YouTubeSession.status → "ready"
-    └─ Frontend polls GET /youtube/sessions/{id} every 10s → auto-transitions on ready
-    └─ WebSocket /youtube/ws/{session_id} → same RAG pipeline as lecture sessions
-    └─ Quiz: GET /youtube/quiz/{session_id} → MCQ generation → POST /youtube/quiz/submit
+Interactive:   Trainee asks questions; AI answers with proactive follow-ups
+                └─ WebSocket /chat/{id}  (session_type=interactive → InteractiveChain)
+                └─ /session/:sessionId/interactive
 ```
 
-### Directory Structure
+### Background Pipelines
+
+```
+Video upload (admin)
+    └─ FFmpeg → audio → faster-whisper → sentence-transformers → ChromaDB
+       ChromaDB key: {video_stem}
+
+Document upload (admin)  [PDF / PPT / PPTX]
+    └─ pymupdf / python-pptx → page text → fake timestamps → chunk → embed → ChromaDB
+       ChromaDB key: doc_{document_id}
+
+YouTube URL (trainee)
+    └─ youtube-transcript-api (fast) → yt-dlp subtitles → yt-dlp audio + Whisper (fallback)
+       ChromaDB key: yt_{youtube_session_id}
+```
+
+### Knowledge Base Lookup
+
+All session types query ChromaDB using the **session's video key** plus any **attached course documents** (`doc_{id}`). The lecture and interactive chains fan out across all keys and merge results.
+
+---
+
+## Directory Structure
 
 ```
 ai-tutor/
 ├── backend/
 │   ├── app/
-│   │   ├── api/          # REST + WebSocket endpoints
+│   │   ├── api/              # REST + WebSocket endpoints
+│   │   │   ├── chat.py       # /chat WS — routes classic → RAGChain, interactive → InteractiveChain
+│   │   │   ├── sessions.py   # session CRUD + /sessions/{id}/lecture WS
+│   │   │   ├── documents.py  # /documents upload/list/delete
+│   │   │   ├── quiz.py       # generate, submit, regenerate (fresh + adaptive)
+│   │   │   └── courses.py    # course CRUD + PUT for enabled_modes
 │   │   ├── ai_engine/
-│   │   │   ├── chains/   # RAG chain, quiz chain
-│   │   │   ├── ingestion/# Audio extraction, transcription, embedding
-│   │   │   ├── voice/    # STT (Whisper), TTS (Edge-TTS), orchestrator
-│   │   │   └── prompts/  # System prompts
-│   │   ├── core/         # Config, JWT security
-│   │   ├── db/           # SQLAlchemy models, session
-│   │   └── services/     # Video service, auth service, AI tasks
-│   ├── init_db.py        # One-time DB initialization
-│   └── create_admin.py   # Admin account creation
+│   │   │   ├── chains/       # rag_chain, quiz_chain, lecture_chain, interactive_chain
+│   │   │   ├── ingestion/    # audio extraction, Whisper, ChromaDB embedding
+│   │   │   ├── voice/        # STT (Whisper), TTS (Edge-TTS), orchestrator
+│   │   │   └── prompts/      # tutor, lecture, interactive system prompts
+│   │   ├── db/               # SQLAlchemy models (User, Course, Session, Document, QuizAttempt, …)
+│   │   └── services/         # video tasks, document_tasks, youtube_tasks, auth
+│   └── alembic/              # DB migrations
 ├── frontend/
 │   └── src/
-│       ├── api/          # Axios client, WebSocket manager, API functions, youtubeApi
-│       ├── components/   # VideoPlayer, ChatInterface, VoiceRecorder, QuizPanel
-│       ├── pages/        # LoginPage, TraineeDashboard, ClassroomPage, AdminDashboard, YouTubeDashboard, YouTubePage
-│       ├── store/        # Zustand: auth state, chat state
-│       └── types/        # TypeScript interfaces (single source of truth)
+│       ├── api/              # axiosClient, chatSocket, quizApi, documentsApi, youtubeApi
+│       ├── components/       # QuizPanel, AvatarPlayer, DocumentUpload, ProtectedRoute
+│       ├── pages/            # ClassroomPage, ContinuousSessionPage, InteractiveSessionPage,
+│       │                     # TraineeDashboard, AdminDashboard, YouTubeDashboard, YouTubePage
+│       ├── store/            # Zustand: auth, chat
+│       └── types/            # TypeScript interfaces (single source of truth)
 ├── brain/
-│   ├── raw/              # Session logs (one file per session)
-│   └── wiki/             # Project documentation and plans
-├── scripts/              # Utility scripts
-└── docker-compose.yml    # For production deployment only
+│   └── raw/                  # Per-task implementation logs
+└── docker-compose.yml
 ```
 
 ---
@@ -193,36 +179,29 @@ ai-tutor/
 ## Running Tests
 
 ```bash
-# Environment check
-python backend/app/ai_engine/tests/check_environment.py
+# New unit tests (no external deps needed)
+python -m pytest backend/app/ai_engine/tests/test_document_ingestion.py \
+                  backend/app/ai_engine/tests/test_lecture_chain.py -v
 
-# Full AI pipeline
+# Full AI pipeline (requires running backend + ChromaDB)
 python backend/app/ai_engine/tests/test_full_pipeline.py
 
-# Individual components
-python -m pytest backend/app/ai_engine/tests/
-
-# Frontend lint + type check
-cd frontend && npm run lint && npx tsc --noEmit
+# Frontend type check + lint
+cd frontend && npx tsc --noEmit && npm run lint
 ```
+
+Note: tests requiring `torch`, `edge_tts`, `faster_whisper` only run inside Docker (GPU deps).
 
 ---
 
-## Production Deployment (Docker)
-
-For production only. Not needed for local development.
-
-```bash
-cp backend/.env.example backend/.env
-# Set SECRET_KEY, GROQ_API_KEY, FRONTEND_URL in backend/.env
-docker-compose up --build
-```
+## Production Deployment
 
 GPU support: uncomment the `deploy` block in `docker-compose.yml` after installing [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html).
 
 Production checklist:
 - Set `VITE_API_URL` / `VITE_WS_URL` to your domain
 - Use `wss://` for WebSocket over HTTPS
+- Run `alembic upgrade head` after every deploy
 - Run behind NGINX with TLS termination
 
 ---

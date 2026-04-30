@@ -1,6 +1,6 @@
 
 import toast from "react-hot-toast";
-import type { WsIncomingMessage, WsOutgoingTextMessage } from "../types";
+import type { SessionMode, WsIncomingMessage, WsOutgoingTextMessage } from "../types";
 import { useChatStore } from "../store/chatStore";
 
 /**
@@ -25,12 +25,14 @@ export class ChatSocket {
   private socket: WebSocket | null = null;
   private token: string;
   private wsPath: string;
+  private mode?: SessionMode;
   private reconnectAttempts = 0;
   private manualClose = false; // true when WE close it — suppresses reconnect
 
-  constructor(sessionId: string, token: string, wsPath?: string) {
+  constructor(sessionId: string, token: string, wsPath?: string, mode?: SessionMode) {
     this.token = token;
     this.wsPath = wsPath ?? `/chat/${sessionId}`;
+    this.mode = mode;
   }
 
   // ─────────────────────────────────────────────────────────
@@ -38,7 +40,10 @@ export class ChatSocket {
   // ─────────────────────────────────────────────────────────
 
   connect(): void { // Opens the WebSocket connection. JWT is passed as a query param.
-    const url = `${WS_BASE_URL}${this.wsPath}?token=${this.token}`;
+    const params = new URLSearchParams({ token: this.token });
+    if (this.mode) params.set("mode", this.mode);
+    const separator = this.wsPath.includes("?") ? "&" : "?";
+    const url = `${WS_BASE_URL}${this.wsPath}${separator}${params.toString()}`;
 
     if (location.protocol === 'https:' && !WS_BASE_URL.startsWith('wss:')) {
       console.warn('[ChatSocket] Page is HTTPS but VITE_WS_URL uses ws:// — connection will fail. Set VITE_WS_URL=wss://...');

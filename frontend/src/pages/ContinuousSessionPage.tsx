@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../store/authStore";
@@ -24,38 +24,31 @@ export default function ContinuousSessionPage() {
   const [tab, setTab] = useState<Tab>("lecture");
   const [lectureMessages, setLectureMessages] = useState<LectureMessage[]>([]);
   const [lectureStatus, setLectureStatus] = useState<"idle" | "streaming" | "done">("idle");
+  const [lectureError, setLectureError] = useState<string | null>(null);
   const [audioQueue, setAudioQueue] = useState<string[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: string; text: string }[]>([]);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const chatWsRef = useRef<WebSocket | null>(null);
 
-  useEffect(() => {
-    if (!sessionId || !user) return;
-
-    getSessionById(sessionId)
-      .then((s) => {
-        setSession(s);
-        startLecture(s);
-      })
-      .catch(() => toast.error("Could not load session"));
-
-    return () => {
-      wsRef.current?.close();
-      chatWsRef.current?.close();
-    };
-  }, [sessionId, user]);
-
-  function startLecture(s: Session) {
-    const wsUrl = `${import.meta.env.VITE_WS_URL}/sessions/${s.id}/lecture?token=${user!.token}`;
+  const startLecture = useCallback((s: Session) => {
+    if (!user) return;
+    const params = new URLSearchParams({ token: user!.token, mode: "continuous" });
+    const wsBaseUrl = import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8000";
+    const wsUrl = `${wsBaseUrl}/sessions/${s.id}/lecture?${params.toString()}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    setLectureError(null);
 
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data);
 
       if (msg.type === "lecture_start") {
         setLectureStatus("streaming");
+      } else if (msg.type === "error") {
+        setLectureStatus("done");
+        setLectureError(msg.message || "Lecture failed to start.");
+        toast.error(msg.message || "Lecture failed to start.");
       } else if (msg.type === "lecture_text") {
         setLectureMessages((prev) => [
           ...prev,
@@ -77,35 +70,96 @@ export default function ContinuousSessionPage() {
     };
 
     ws.onerror = () => toast.error("Lecture stream error");
-  }
-
-  function connectChatWs(s: Session) {
-    if (chatWsRef.current) return;
-    const wsUrl = `${import.meta.env.VITE_WS_URL}/chat/${s.id}?token=${user!.token}`;
-    const ws = new WebSocket(wsUrl);
-    chatWsRef.current = ws;
-
-    let aiText = "";
-    ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      if (msg.type === "audio_response" && msg.text) {
-        aiText += msg.text;
-      } else if (msg.type === "done") {
-        if (aiText) {
-          setChatMessages((prev) => [...prev, { role: "ai", text: aiText }]);
-          aiText = "";
-        }
-      }
+    ws.onclose = (event) => {
+      if (event.code === 1000) return;
+      const reason = event.reason || "Continuous lecture is unavailable right now.";
+      setLectureError(reason);
+      setLectureStatus("done");
+      toast.error(reason);
     };
+  }, [user]);
+
+  useEffect(() => {
+    if (!sessionId || !user) return;
+
+    getSessionById(sessionId)
+      .then((s) => {
+        setSession(s);
+        startLecture(s);
+      })
+      .catch(() => toast.error("Could not load session"));
+
+    return () => {
+      wsRef.current?.close();
+      chatWsRef.current?.close();
+    };
+  }, [sessionId, user, startLecture]);
+
+  function connectChatWs(s: Session): Promise<WebSocket> {
+    if (chatWsRef.current?.readyState === WebSocket.OPEN) {
+      return Promise.resolve(chatWsRef.current);
+    }
+
+    if (chatWsRef.current?.readyState === WebSocket.CONNECTING) {
+      return new Promise((resolve, reject) => {
+        const ws = chatWsRef.current!;
+        const handleOpen = () => {
+          ws.removeEventListener("close", handleClose);
+          resolve(ws);
+        };
+        const handleClose = () => {
+          ws.removeEventListener("open", handleOpen);
+          reject(new Error("Continuous chat connection closed before it opened."));
+        };
+        ws.addEventListener("open", handleOpen, { once: true });
+        ws.addEventListener("close", handleClose, { once: true });
+      });
+    }
+
+    return new Promise((resolve, reject) => {
+      const params = new URLSearchParams({ token: user!.token, mode: "continuous" });
+      const wsBaseUrl = import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8000";
+      const wsUrl = `${wsBaseUrl}/chat/${s.id}?${params.toString()}`;
+      const ws = new WebSocket(wsUrl);
+      chatWsRef.current = ws;
+
+      let aiText = "";
+      ws.onopen = () => resolve(ws);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "audio_response" && msg.text) {
+          aiText += msg.text;
+        } else if (msg.type === "done") {
+          if (aiText) {
+            setChatMessages((prev) => [...prev, { role: "ai", text: aiText }]);
+            aiText = "";
+          }
+        }
+      };
+      ws.onerror = () => reject(new Error("Continuous chat connection failed."));
+      ws.onclose = (event) => {
+        if (chatWsRef.current === ws) {
+          chatWsRef.current = null;
+        }
+        if (event.code !== 1000) {
+          toast.error(event.reason || "Continuous chat disconnected.");
+        }
+      };
+    });
   }
 
-  function sendChatMessage() {
+  async function sendChatMessage() {
     if (!chatInput.trim() || !session) return;
-    connectChatWs(session);
     const text = chatInput.trim();
-    setChatInput("");
-    setChatMessages((prev) => [...prev, { role: "user", text }]);
-    chatWsRef.current?.send(JSON.stringify({ type: "text", content: text }));
+    try {
+      const ws = await connectChatWs(session);
+      setChatInput("");
+      setChatMessages((prev) => [...prev, { role: "user", text }]);
+      ws.send(JSON.stringify({ type: "text", content: text }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Continuous chat is unavailable.";
+      toast.error(message);
+    }
   }
 
   if (!session) {
@@ -116,7 +170,11 @@ export default function ContinuousSessionPage() {
     );
   }
 
-  const tabs: Tab[] = ["lecture", "chat", ...(session.quiz_enabled ? ["quiz" as Tab] : [])];
+  const tabs: Tab[] = [
+    "lecture",
+    ...(session.qa_enabled ? ["chat" as Tab] : []),
+    ...(session.quiz_enabled ? ["quiz" as Tab] : []),
+  ];
 
   return (
     <div className="h-screen bg-gray-950 flex flex-col overflow-hidden text-white">
@@ -180,6 +238,11 @@ export default function ContinuousSessionPage() {
           <div className="flex-1 overflow-y-auto p-4">
             {tab === "lecture" && (
               <div ref={transcriptRef} className="space-y-4">
+                {lectureError && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                    {lectureError}
+                  </div>
+                )}
                 {lectureMessages.length === 0 && (
                   <p className="text-gray-500 text-sm">Lecture starting…</p>
                 )}
@@ -225,7 +288,7 @@ export default function ContinuousSessionPage() {
 
             {tab === "quiz" && (
               lectureStatus === "done" ? (
-                <QuizPanel sessionId={session.id} />
+                <QuizPanel sessionId={session.id} mode="continuous" />
               ) : (
                 <p className="text-gray-500 text-sm">Quiz unlocks after the lecture ends.</p>
               )

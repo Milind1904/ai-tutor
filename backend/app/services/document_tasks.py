@@ -1,10 +1,14 @@
 import logging
+import os
+import threading
 import traceback
 from typing import List, Dict, Any
 
 logger = logging.getLogger(__name__)
 
 CHARS_PER_FAKE_SECOND = 10
+_active_document_jobs: set[str] = set()
+_job_lock = threading.Lock()
 
 
 def _extract_pdf_pages(file_path: str) -> List[str]:
@@ -48,6 +52,12 @@ def process_document_for_ai(document_id: str, file_path: str, file_type: str):
     Updates Document.status in PostgreSQL on completion.
     """
     chroma_key = f"doc_{document_id}"
+    with _job_lock:
+        if document_id in _active_document_jobs:
+            logger.info(f"[DOC PIPELINE] Skipping duplicate ingestion request for {document_id}")
+            return
+        _active_document_jobs.add(document_id)
+
     logger.info(f"[DOC PIPELINE] Starting ingestion for document {document_id} ({file_type})")
 
     try:
@@ -77,6 +87,9 @@ def process_document_for_ai(document_id: str, file_path: str, file_type: str):
     except Exception as e:
         logger.error(f"[DOC PIPELINE] Failed for {document_id}: {e}\n{traceback.format_exc()}")
         _mark_document_status(document_id, "error")
+    finally:
+        with _job_lock:
+            _active_document_jobs.discard(document_id)
 
 
 def _mark_document_status(document_id: str, status: str):
@@ -93,3 +106,37 @@ def _mark_document_status(document_id: str, status: str):
             db.close()
     except Exception as e:
         logger.warning(f"[DOC PIPELINE] Could not update document status: {e}")
+
+
+def resume_processing_documents():
+    from app.database.base import SessionLocal
+    from app.db.models import Document
+
+    db = SessionLocal()
+    try:
+        pending = (
+            db.query(Document)
+            .filter(Document.status == "processing")
+            .all()
+        )
+        jobs = [
+            (str(row.id), row.file_path, row.file_type)
+            for row in pending
+        ]
+    finally:
+        db.close()
+
+    if not jobs:
+        return
+
+    logger.info(f"[DOC PIPELINE] Requeueing {len(jobs)} processing document(s) on startup")
+    for document_id, file_path, file_type in jobs:
+        if not os.path.exists(file_path):
+            logger.warning(f"[DOC PIPELINE] Missing file for {document_id}: {file_path}")
+            _mark_document_status(document_id, "error")
+            continue
+        threading.Thread(
+            target=process_document_for_ai,
+            args=(document_id, file_path, file_type),
+            daemon=True,
+        ).start()
